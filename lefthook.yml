@@ -7,6 +7,11 @@ pre-commit:
     - merge
     - rebase
   commands:
+    install-scripts:
+      priority: -1
+      glob: "{package.json,package-lock.json}"
+      run: npm run check-install-scripts
+      fail_text: "Install-script approvals are out of sync. Fix a stale pin with: npm run sync-install-scripts"
     prettier:
       priority: 1
       glob: "*.{ts,mts,cts,js,mjs,cjs,json,md,css,yaml,yml}"

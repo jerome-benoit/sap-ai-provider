@@ -25,6 +25,10 @@ jobs:
       - name: Non-authoritative candidate attestation of policy-new pushed artifacts
         if: github.event_name == 'push'
         run: npm run check-lockfile-release-age
+      - name: Rewrite install-script approvals of already approved packages
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: npm run sync-install-scripts
       - run: npm ci
       - run: npm run lint-fix
       - run: npm run prettier-fix

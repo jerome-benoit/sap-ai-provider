@@ -43,7 +43,11 @@ export default defineConfig(
   },
   {
     extends: [tseslint.configs.disableTypeChecked],
-    files: ["scripts/check-lockfile-release-age.mjs"],
+    files: [
+      "scripts/check-install-scripts-cli.mjs",
+      "scripts/check-install-scripts.mjs",
+      "scripts/check-lockfile-release-age.mjs",
+    ],
     languageOptions: {
       globals: globals.node,
     },

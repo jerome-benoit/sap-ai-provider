@@ -95,6 +95,25 @@ accept pull requests.
    npm ci
    ```
 
+   `.npmrc` sets `strict-allow-scripts=true`, so `npm ci` runs install scripts only
+   for the entries of the `allowScripts` map in `package.json`. Every entry here pins
+   an exact `name@version`, and a dependency version change that leaves its entry
+   behind makes `npm ci` fail with `ESTRICTALLOWSCRIPTS` before any other check runs.
+   That gate is separate from the release-age gate above. Review the new version, then
+   act on the report; both commands read only `package.json` and `package-lock.json`,
+   so they work before any install:
+
+   ```bash
+   npm run check-install-scripts # Report the entries that are out of sync
+   npm run sync-install-scripts # Move one stale pin onto the newer locked version
+   ```
+
+   The rewrite only moves an exact pin of an already approved package onto the newer
+   version the lockfile resolves: it never adds a package, never downgrades, and never
+   widens a key. A package nobody approved, an older version, or an unpinned entry
+   stays a human decision; edit `allowScripts` by hand after reading the dependency.
+   Never bypass either gate with `--dangerously-allow-all-scripts`.
+
 4. **Set up environment variables** (optional, for testing)
 
    ```bash
@@ -230,8 +249,19 @@ afterward.
 This project uses [lefthook](https://github.com/evilmartians/lefthook) to enforce
 code quality automatically via git hooks. Hooks are installed automatically when you run `npm ci` or `npm install` (via the `prepare` lifecycle script).
 
+Lefthook ships an install script, so its pinned `allowScripts` entry has to follow
+every lefthook bump, including the ones a dependency PR opens. `npm ci` otherwise
+fails with `ESTRICTALLOWSCRIPTS`; run `npm run sync-install-scripts` on the branch to
+move the entry onto the newer version the lockfile resolves. The dependency PRs that
+the `autofix` workflow opens carry that rewrite as a pushed commit, so review the
+`allowScripts` line of such a PR like any other approval.
+
 **Pre-commit hook** (runs on every `git commit`):
 
+- **Install-script approvals** — checks that the `allowScripts` entries match the
+  versions `package-lock.json` resolves, when `package.json` or
+  `package-lock.json` is staged (a stale exact pin is fixed by
+  `npm run sync-install-scripts`)
 - **Prettier** — auto-formats staged files (`--write`)
 - **Markdownlint** — auto-fixes staged `.md` files (`--fix`)
 - **ESLint** — auto-fixes staged TS/JS files (`--fix`)

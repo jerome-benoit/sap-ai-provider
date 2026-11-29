@@ -25,6 +25,11 @@ Always reference these instructions first and fallback to search or bash command
   `npm ci`; NEVER CANCEL and set timeout to 30+ seconds.
   - Use when package-lock.json already exists
   - Faster than `npm install` for CI/existing setups
+- **Install-script policy**: `.npmrc` sets `strict-allow-scripts=true`, so `npm ci` runs install
+  scripts only for the `allowScripts` entries of `package.json`. A dependency version change leaves
+  its entry stale and makes `npm ci` fail with `ESTRICTALLOWSCRIPTS` before any other check runs.
+  Run `npm run check-install-scripts` before `npm ci`; it needs no installed dependencies. See
+  Dependency Security for what the gate accepts and how to fix a finding.
 
 ### Building
 
@@ -64,6 +69,26 @@ suite does not establish deployability to an Edge isolate without Node compatibi
 
 ### Dependency Security
 
+- `strict-allow-scripts=true` in `.npmrc` makes `npm ci` run install scripts only for the
+  `allowScripts` entries of `package.json`. Every entry here pins an exact `name@version`, and a
+  dependency version change that leaves such a pin behind fails `npm ci` with
+  `ESTRICTALLOWSCRIPTS`. `npm run check-install-scripts` (entry
+  `scripts/check-install-scripts-cli.mjs`, library `scripts/check-install-scripts.mjs`) is the
+  dependency-free gate that reads only `package.json` and `package-lock.json`. It stops on a
+  missing, malformed, unpinned, or stale approval, on a package the manifest never approved, and on
+  a source it cannot attest, and it names the package. npm does honour a bare name or a `name@*`
+  key as covering every version, so the gate reports an unpinned approval instead of accepting it.
+  `npm run sync-install-scripts` rewrites one stale exact pin of an already approved package onto
+  the single newer version the lockfile resolves: it never adds a package, never downgrades, and
+  never widens a key, so a new package, a disjunction, a denial, an unpinned entry, or a tree
+  holding two versions of one package stays a human decision. The gate attests canonical registry
+  tarballs only, so a git, file, or mirror dependency with install scripts is a finding it cannot
+  resolve. CI runs the check in the step `Check install-script approvals` of
+  `.github/workflows/check-pr.yaml` before `npm ci`, and runs the rewrite for pull requests in
+  `.github/workflows/autofix.yml`, whose push puts the new pin on the pull request branch: reading
+  that `allowScripts` line during review stays mandatory. The pre-commit hook runs the check first
+  when `package.json` or `package-lock.json` is staged. Never bypass with
+  `--dangerously-allow-all-scripts`.
 - Run `npm run check-dependency-audit` with registry access. Its entry is
   `scripts/check-dependency-audit-cli.ts`, and the checker library runs nothing on import. It forces production,
   development, optional, and peer scopes despite inherited npm `omit` settings, and audits the
@@ -147,7 +172,7 @@ suite does not establish deployability to an Edge isolate without Node compatibi
 
 **Quick workflow summary:**
 
-1. **Bootstrap**: `npm run check-lockfile-release-age && npm ci` (always first)
+1. **Bootstrap**: `npm run check-lockfile-release-age && npm run check-install-scripts && npm ci` (always first)
 2. **Make changes** in `/src`
 3. **Validate**: `npm run check-lockfile-release-age && npm run check-dependency-audit && npm run type-check && npm run test:node && npm run test:edge && npm run prettier-check`
 4. **Build**: `npm run build && npm run check-build`
@@ -178,8 +203,8 @@ npm run check-lockfile-release-age && npm run check-dependency-audit && npm run 
 
 Since full example testing requires SAP credentials, validate changes using this comprehensive approach:
 
-1. **Install and setup**: run `npm run check-lockfile-release-age`, then `npm ci`
-   when the lockfile exists (`npm install` is only for a checkout without one)
+1. **Install and setup**: run `npm run check-lockfile-release-age && npm run check-install-scripts`,
+   then `npm ci` when the lockfile exists (`npm install` is only for a checkout without one)
 2. **Run all tests**: `npm run test:node && npm run test:edge`
 3. **Build successfully**: `npm run build && npm run check-build`
 4. **Type check passes**: `npm run type-check`
@@ -341,6 +366,8 @@ npm run check-lockfile-release-age # Local candidate policy-baseline attestation
 npm ci                    # Clean install + Lefthook hooks (no build)
 
 # Development
+npm run check-install-scripts # Install-script approvals against the lockfile (no install)
+npm run sync-install-scripts # Move one stale pin onto the newer locked version (never back)
 npm run type-check        # ~2s - TypeScript validation
 npm run test:node        # ~1s - Canonical Node.js suite
 npm run test:edge        # ~1s - Edge runtime tests
@@ -388,7 +415,7 @@ npx tsx examples/example-foundation-models.ts
 - **Build fails**: Check TypeScript errors with `npm run type-check`
 - **Tests fail**: Run `npm run test:watch` for detailed test output
 - **Formatting issues**: Use `npm run prettier-fix` to auto-fix
-- **Missing dependencies**: Run `npm run check-lockfile-release-age && npm ci` to attest and restore the locked dependency tree; do not delete `package-lock.json` as routine troubleshooting
+- **Missing dependencies**: Run `npm run check-lockfile-release-age && npm run check-install-scripts && npm ci` to attest and restore the locked dependency tree; do not delete `package-lock.json` as routine troubleshooting
 - **Example errors**: Verify `.env` file exists with valid `AICORE_SERVICE_KEY`
 
 ## Pull Request Review Guidelines
