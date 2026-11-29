@@ -1661,7 +1661,7 @@ package is frozen at 5.1.2, so the retired standalone preparation never rewrites
 manifest name, an AI peer range, or the `/v2`, `/v3`, and `/v4` exports, and a release
 needs no disposable checkout; the release workflow still stamps the version into
 `package.json` with `npm version`. `npm run check-v2-package` reads the npm registry and
-fails when the freeze cannot be attested: a version above that ceiling, a `latest`
+fails when the freeze cannot be attested: a version set that differs from the 53 frozen versions (any added or removed version, including one above that ceiling), a `latest`
 dist-tag that moved away from it or that the versions table does not list, another
 dist-tag pointing outside that table, a version key npm could not have published, a
 version record whose own `name` or `version` does not match its key, or a document it
