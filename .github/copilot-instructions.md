@@ -45,10 +45,11 @@ This repository publishes one npm package:
 
 The standalone `@jerome-benoit/sap-ai-provider-v2` package is deprecated and frozen at
 5.1.2: it receives no further release, and `npm run check-v2-package` guards that freeze
-in continuous integration. That guard detects rather than prevents: npm still holds a
-trusted-publisher configuration for the frozen name, and a pull request can delete the
-guard step. Prevention lives outside this repository -- remove that configuration on the
-npm side and require the guard to pass in branch protection.
+in continuous integration. That guard detects rather than prevents. The published 5.1.2 manifest records publication
+by a trusted publisher; it does not establish whether a trusted-publisher configuration is
+still active. Verify and remove any still-active trusted-publisher configuration in the npm
+package settings. A pull request can delete the guard step, so also require the guard to
+pass in branch protection. These preventive controls live outside this repository.
 
 Use the root or identical `/v3` entrypoint for AI SDK 6, `/v4` for AI SDK 7, and the
 `/v2` subpath for AI SDK 5 and AI SDK 6 compatibility. Package release versions, provider

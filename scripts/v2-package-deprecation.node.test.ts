@@ -240,6 +240,94 @@ describe("npm write invocation", () => {
   });
 });
 
+describe("authorized npm launch", () => {
+  const npmTrace = 'console.log("npm-fixture:" + JSON.stringify(process.argv.slice(2)));\n';
+
+  it("launches npm with the pinned arguments and reports its successful exit", () => {
+    const run = runGate(frozenDocument({ missingMessage: ["5.1.2"] }), ["deprecate", "--apply"], {
+      source: `${npmTrace}process.exit(0);\n`,
+    });
+    expect(run.status, describeRun(run)).toBe(0);
+    expect(run.reads).toBe(1);
+    expect(run.stderr).toBe("");
+    expect(run.stdout).toContain(
+      `npm-fixture:${JSON.stringify([
+        "deprecate",
+        `${STANDALONE_PACKAGE_NAME}@<=${FROZEN_VERSION}`,
+        DEPRECATION_MESSAGE,
+        "--dry-run=false",
+        `--registry=${DEFAULT_REGISTRY}`,
+        `--@jerome-benoit:registry=${DEFAULT_REGISTRY}`,
+      ])}`,
+    );
+    expect(run.stdout).toContain("npm reported no error.");
+    expect(run.stdout).toContain("Run npm run verify-v2-package to confirm coverage");
+  });
+
+  it("reports a failure to start the npm process", () => {
+    const run = runGate(frozenDocument({ missingMessage: ["5.1.2"] }), ["deprecate", "--apply"], {
+      failToStart: true,
+      source: `${npmTrace}process.exit(0);\n`,
+    });
+    expect(run.status, describeRun(run)).toBe(1);
+    expect(run.reads).toBe(1);
+    expect(run.stderr).toContain("Unable to start npm deprecate:");
+    expect(run.stderr).toContain("ENOENT");
+    expect(run.stdout).not.toContain("npm-fixture:");
+    expect(run.stdout).not.toContain("npm reported no error.");
+  });
+
+  it("reports a non-zero npm exit status", () => {
+    const run = runGate(frozenDocument({ missingMessage: ["5.1.2"] }), ["deprecate", "--apply"], {
+      source: `${npmTrace}process.exit(3);\n`,
+    });
+    expect(run.status, describeRun(run)).toBe(1);
+    expect(run.reads).toBe(1);
+    expect(run.stdout).toContain("npm-fixture:");
+    expect(run.stderr).toContain("npm deprecate exited with status 3");
+    expect(run.stdout).not.toContain("npm reported no error.");
+  });
+
+  it.each([
+    { args: ["check"], status: 0 },
+    { args: ["verify"], status: 1 },
+    { args: ["deprecate"], status: 0 },
+  ])("does not launch npm for $args despite an authorized npm context", ({ args, status }) => {
+    const run = runGate(frozenDocument({ missingMessage: ["5.1.2"] }), args, {
+      source: `${npmTrace}process.exit(0);\n`,
+    });
+    expect(run.status, describeRun(run)).toBe(status);
+    expect(run.reads).toBe(1);
+    expect(run.stdout).not.toContain("npm-fixture:");
+    expect(run.stdout).not.toContain("npm reported no error.");
+  });
+
+  it("does not launch npm when every version already carries the message", () => {
+    const run = runGate(frozenDocument({ missingMessage: [] }), ["deprecate", "--apply"], {
+      source: `${npmTrace}process.exit(0);\n`,
+    });
+    expect(run.status, describeRun(run)).toBe(0);
+    expect(run.reads).toBe(1);
+    expect(run.stderr).toBe("");
+    expect(run.stdout).toContain(
+      "Nothing to write: every version of the registry snapshot carries the canonical message.",
+    );
+    expect(run.stdout).not.toContain("npm-fixture:");
+    expect(run.stdout).not.toContain("npm reported no error.");
+  });
+
+  it.skipIf(process.platform === "win32")("reports npm termination by signal on POSIX", () => {
+    const run = runGate(frozenDocument({ missingMessage: ["5.1.2"] }), ["deprecate", "--apply"], {
+      source: `${npmTrace}process.kill(process.pid, "SIGTERM");\n`,
+    });
+    expect(run.status, describeRun(run)).toBe(1);
+    expect(run.reads).toBe(1);
+    expect(run.stdout).toContain("npm-fixture:");
+    expect(run.stderr).toContain("npm deprecate terminated by signal SIGTERM");
+    expect(run.stdout).not.toContain("npm reported no error.");
+  });
+});
+
 describe("registry reader", () => {
   it("requests the abbreviated document through the shared bounded reader", async () => {
     const requests: Request[] = [];
@@ -461,33 +549,49 @@ function gateEnvironment(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 /**
  * Run the gate as a command against a stubbed registry.
  *
- * The child gets no npm context, so no case can reach the npm write.
+ * The child gets no inherited npm context by default. Write tests can supply a harmless npm entry
+ * point; the child exposes it through `npm_execpath` and reaches the authorized write path.
  * @param document - Registry document the stubbed transport serves
  * @param args - Gate arguments
+ * @param npmCli - Optional fake npm entry point
+ * @param npmCli.source - JavaScript executed instead of npm
+ * @param npmCli.failToStart - Replace the child Node executable path with a missing file
  * @returns Exit status, served read count, and both output streams
  */
-function runGate(document: unknown, args: readonly string[]): CompletedRun {
+function runGate(
+  document: unknown,
+  args: readonly string[],
+  npmCli?: { failToStart?: boolean; source: string },
+): CompletedRun {
   const directory = mkdtempSync(join(tmpdir(), "v2-package-deprecation-"));
   const marker = join(directory, "registry-reads");
   const preload = join(directory, "registry.mjs");
-  writeFileSync(
-    preload,
-    REGISTRY_PRELOAD.replace(/__DOCUMENT__|__MARKER__|__URL__/gu, (token) =>
+  const env = gateEnvironment(process.env);
+  try {
+    let preloadSource = REGISTRY_PRELOAD.replace(/__DOCUMENT__|__MARKER__|__URL__/gu, (token) =>
       token === "__DOCUMENT__"
         ? JSON.stringify(document)
         : token === "__MARKER__"
           ? JSON.stringify(marker)
           : JSON.stringify(DOCUMENT_URL),
-    ),
-  );
-  try {
+    );
+    if (npmCli !== undefined) {
+      const npmExecPath = join(directory, "npm-cli.js");
+      writeFileSync(npmExecPath, npmCli.source);
+      env.npm_lifecycle_event = "deprecate-v2-package";
+      env.npm_execpath = npmExecPath;
+      if (npmCli.failToStart) {
+        preloadSource += `\nprocess.execPath = ${JSON.stringify(join(directory, "missing-node"))};\n`;
+      }
+    }
+    writeFileSync(preload, preloadSource);
     const run = spawnSync(
       process.execPath,
       ["--import", "tsx", "--import", pathToFileURL(preload).href, CLI_ENTRY, ...args],
       {
         cwd: fileURLToPath(new URL("..", import.meta.url)),
         encoding: "utf8",
-        env: gateEnvironment(process.env),
+        env,
       },
     );
     return {
@@ -504,7 +608,7 @@ function runGate(document: unknown, args: readonly string[]): CompletedRun {
 }
 
 describe("gate command", () => {
-  it("ignores an inherited tsx configuration before reading the registry", () => {
+  it("launches the gate with an inherited tsx environment stripped", () => {
     vi.stubEnv("TSX_TSCONFIG_PATH", "./examples/nonexistent.json");
     const run = runGate(frozenDocument(), ["check"]);
     expect(run.status, describeRun(run)).toBe(0);

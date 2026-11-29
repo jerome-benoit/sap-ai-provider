@@ -1671,12 +1671,14 @@ CDN revalidates rather than serving a stale copy; revalidation still depends on 
 `check` is attested against the registry as the CDN sees it, and `verify` reads the same way after
 the one-time write.
 
-That guard detects, it does not prevent. npm still holds a live trusted-publisher
-configuration for the frozen name, so a workflow of this repository could still publish
-under it, and a pull request that deletes the guard step also deletes the detection,
-because the guard runs the code of the pull request head. Prevention lives outside this
-repository: removing that configuration on the npm side, and a branch protection rule
-that requires the guard to pass before a merge.
+That guard detects, it does not prevent. The published 5.1.2 manifest records publication
+by a trusted publisher; it does not establish whether a trusted-publisher configuration
+is still active. Verify and remove any still-active trusted-publisher configuration in the
+npm package settings. If such a configuration remains active, a workflow of this
+repository could still publish under it. A pull request that deletes the guard step also
+deletes the detection, because the guard runs the code of the pull request head.
+Prevention lives outside this repository: the npm-side configuration check and removal,
+and a branch protection rule that requires the guard to pass before a merge.
 
 Writing the deprecation message is a one-time authenticated operation, never a CI step:
 `npm run deprecate-v2-package` previews it, and
