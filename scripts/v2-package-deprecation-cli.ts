@@ -13,12 +13,12 @@ import type { Invocation, PackageDocument } from "./v2-package-deprecation.js";
 import {
   DEPRECATION_MESSAGE,
   DEPRECATION_SPEC,
+  EXPECTED_VERSIONS,
   fetchPackageDocument,
   FROZEN_VERSION,
   getNpmDeprecationInvocation,
   parseArguments,
   STANDALONE_PACKAGE_NAME,
-  versionsAbove,
   versionsWithoutMessage,
 } from "./v2-package-deprecation.js";
 
@@ -26,8 +26,8 @@ import {
  * Ask npm to store the canonical message, and report a refused write.
  *
  * Exit status zero proves only that npm reported no error. It does not prove that the public
- * registry document already shows the message: that document is cached, `cache-control: public,
- * max-age=300`, so `verify` is the command that confirms coverage once the cache has refreshed.
+ * registry document already shows the message: `verify` reads the registry the same way and
+ * confirms coverage.
  */
 function applyDeprecation(): void {
   if (process.env.npm_lifecycle_event !== "deprecate-v2-package") {
@@ -51,10 +51,18 @@ function applyDeprecation(): void {
  * @param document - Validated registry document
  */
 function assertFrozen(document: PackageDocument): void {
-  const unexpected = versionsAbove(Object.keys(document.versions), FROZEN_VERSION);
-  if (unexpected.length > 0) {
+  const current = Object.keys(document.versions);
+  const expected = new Set(EXPECTED_VERSIONS);
+  const added = current.filter((version) => !expected.has(version));
+  const missing = [...expected].filter((version) => !current.includes(version));
+  if (added.length > 0 || missing.length > 0) {
     throw new Error(
-      `The standalone V2 package is frozen at ${FROZEN_VERSION}, but the registry also holds: ${unexpected.join(", ")}`,
+      `The standalone V2 package is frozen at ${FROZEN_VERSION}, but the registry holds a different version set: ${[
+        added.length > 0 ? `unexpected ${added.join(", ")}` : "",
+        missing.length > 0 ? `missing ${missing.join(", ")}` : "",
+      ]
+        .filter(Boolean)
+        .join("; ")}`,
     );
   }
 }
@@ -135,7 +143,7 @@ async function runCommand(invocation: Invocation): Promise<0 | 1> {
 
   applyDeprecation();
   console.log(
-    "npm reported no error. The public registry document stays cached for up to five minutes, so run npm run verify-v2-package to confirm coverage.",
+    "npm reported no error. Run npm run verify-v2-package to confirm coverage against the fresh registry document.",
   );
   return 0;
 }

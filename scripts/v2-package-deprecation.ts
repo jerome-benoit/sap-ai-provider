@@ -16,6 +16,69 @@ export const STANDALONE_PACKAGE_NAME = "@jerome-benoit/sap-ai-provider-v2";
 /** Last version published to the standalone package; any newer version breaks the freeze. */
 export const FROZEN_VERSION = "5.1.2";
 
+/**
+ * The exact versions the frozen standalone package is expected to hold: the 53 versions that
+ * existed at freeze time, 4.1.2-rc.1 through 5.1.2. The gate fails on any other set — an added or
+ * removed version, a re-publication under the ceiling, or a registry that lists less than the
+ * frozen document — because a changed set is a freeze violation. Pinned from the live registry at
+ * freeze time and kept literal so the set cannot drift.
+ */
+export const EXPECTED_VERSIONS: readonly string[] = [
+  "4.1.2-rc.1",
+  "4.1.2-rc.2",
+  "4.1.2",
+  "4.1.3",
+  "4.2.1",
+  "4.2.3",
+  "4.2.4",
+  "4.2.5",
+  "4.2.6",
+  "4.2.7",
+  "4.3.0",
+  "4.4.0",
+  "4.4.1",
+  "4.4.2",
+  "4.4.4",
+  "4.4.5",
+  "4.4.6",
+  "4.4.7",
+  "4.4.8",
+  "4.4.9",
+  "4.4.10",
+  "4.4.11",
+  "4.4.12-rc.0",
+  "4.4.12",
+  "4.4.13",
+  "4.4.14",
+  "4.4.15",
+  "4.4.16",
+  "4.4.17",
+  "4.4.18",
+  "4.5.0",
+  "4.6.0",
+  "4.6.1",
+  "4.6.2",
+  "4.6.3",
+  "4.6.4",
+  "4.6.5",
+  "4.6.6",
+  "4.6.7",
+  "4.6.8",
+  "4.6.9",
+  "4.7.0",
+  "4.7.1",
+  "4.8.0",
+  "4.9.0",
+  "4.9.1",
+  "5.0.0",
+  "5.0.1",
+  "5.0.2",
+  "5.0.3",
+  "5.1.0",
+  "5.1.1",
+  "5.1.2",
+];
+
 /** Package spec this gate passes to `npm deprecate`; npm alone selects the versions. */
 export const DEPRECATION_SPEC = `${STANDALONE_PACKAGE_NAME}@<=${FROZEN_VERSION}`;
 

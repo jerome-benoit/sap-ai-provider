@@ -9,6 +9,7 @@ import {
   compareVersions,
   DEFAULT_REGISTRY,
   DEPRECATION_MESSAGE,
+  EXPECTED_VERSIONS,
   fetchPackageDocument,
   FROZEN_VERSION,
   getNpmDeprecationInvocation,
@@ -27,24 +28,52 @@ afterEach(() => {
 const DOCUMENT_URL = `https://registry.npmjs.org/${encodeURIComponent(STANDALONE_PACKAGE_NAME)}`;
 
 /**
- * Build the registry document of a package held at the frozen version.
- * @param overrides - Fields that replace the frozen defaults
+ * Build the registry document of the frozen standalone package: the exact version set it held at
+ * freeze time, every record carrying its identity. The default state is the live registry today —
+ * every version lacking the canonical message; pass `missingMessage: []` for the all-covered
+ * state with every record carrying the message.
+ * @param overrides - Changes to the frozen defaults
+ * @param overrides.name - Package name override (identity-coherence tests)
+ * @param overrides.versions - Literal replacement of the versions table (validation-error tests)
+ * @param overrides.missingMessage - Versions that lack the canonical message (default: every version)
+ * @param overrides.extraVersions - Extra versions appended to the frozen set (drift tests)
  * @returns Registry document
  */
-function frozenDocument(overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  const document = {
-    "dist-tags": { latest: FROZEN_VERSION },
-    name: STANDALONE_PACKAGE_NAME,
-    versions: { "5.1.2": {} },
-    ...overrides,
-  };
-  const versions = document.versions as Record<string, Record<string, unknown>>;
+function frozenDocument(
+  overrides: {
+    "dist-tags"?: Record<string, unknown>;
+    extraVersions?: readonly string[];
+    missingMessage?: readonly string[];
+    name?: string;
+    versions?: Record<string, Record<string, unknown>>;
+  } = {},
+): Record<string, unknown> {
+  const {
+    "dist-tags": distTags,
+    extraVersions,
+    missingMessage,
+    name,
+    versions: literal,
+  } = overrides;
+  const versionSet = literal
+    ? Object.keys(literal)
+    : [...new Set([...EXPECTED_VERSIONS, ...(extraVersions ?? [])])];
+  const missing = new Set(missingMessage ?? EXPECTED_VERSIONS);
   return {
-    ...document,
+    "dist-tags": distTags ?? { latest: FROZEN_VERSION },
+    name: name ?? STANDALONE_PACKAGE_NAME,
     versions: Object.fromEntries(
-      Object.entries(versions).map(([version, record]) => [
+      versionSet.map((version) => [
         version,
-        { name: STANDALONE_PACKAGE_NAME, version, ...record },
+        {
+          name: STANDALONE_PACKAGE_NAME,
+          version,
+          ...(literal
+            ? (literal[version] ?? {})
+            : missing.has(version)
+              ? {}
+              : { deprecated: DEPRECATION_MESSAGE }),
+        },
       ]),
     ),
   };
@@ -235,7 +264,7 @@ describe("registry reader", () => {
     expect(requests[0]?.headers.get("accept")).toBe("application/vnd.npm.install-v1+json");
     expect(requests[0]?.redirect).toBe("error");
     expect(requests[0]?.signal).toBeInstanceOf(AbortSignal);
-    expect(Object.keys(document.versions)).toEqual(["5.1.2"]);
+    expect(Object.keys(document.versions)).toEqual([...EXPECTED_VERSIONS]);
   });
 
   it("accepts other dist-tags that point at a published version", async () => {
@@ -498,10 +527,10 @@ describe("gate command", () => {
     expect(run.status, describeRun(run)).toBe(0);
     expect(run.reads).toBe(1);
     expect(run.stdout).toContain(
-      `Freeze holds: 1 published version, none above ${FROZEN_VERSION}.`,
+      `Freeze holds: 53 published versions, none above ${FROZEN_VERSION}.`,
     );
     expect(run.stdout).toContain(
-      "0 carry the canonical deprecation message; 1 miss it or carry a different one.",
+      "0 carry the canonical deprecation message; 53 miss it or carry a different one.",
     );
     expect(run.stdout).toContain("Run npm run deprecate-v2-package -- --apply");
   });
@@ -530,18 +559,13 @@ describe("gate command", () => {
   });
 
   it("confirms coverage once every version carries the canonical message", () => {
-    const run = runGate(
-      frozenDocument({ versions: { "5.1.2": { deprecated: DEPRECATION_MESSAGE } } }),
-      ["verify"],
-    );
+    const run = runGate(frozenDocument({ missingMessage: [] }), ["verify"]);
     expect(run.status, describeRun(run)).toBe(0);
     expect(run.stdout).toContain("carries the canonical deprecation message");
   });
 
   it("names the versions missing the canonical message", () => {
-    const run = runGate(frozenDocument({ versions: { "4.1.2-rc.1": {}, "5.1.2": {} } }), [
-      "verify",
-    ]);
+    const run = runGate(frozenDocument({ missingMessage: ["4.1.2-rc.1", "5.1.2"] }), ["verify"]);
     expect(run.status, describeRun(run)).toBe(1);
     expect(run.reads).toBe(1);
     expect(run.stderr).toContain("Canonical deprecation message missing on: 4.1.2-rc.1, 5.1.2");
@@ -549,10 +573,7 @@ describe("gate command", () => {
   });
 
   it("writes nothing when every version already carries the message", () => {
-    const run = runGate(
-      frozenDocument({ versions: { "5.1.2": { deprecated: DEPRECATION_MESSAGE } } }),
-      ["deprecate", "--apply"],
-    );
+    const run = runGate(frozenDocument({ missingMessage: [] }), ["deprecate", "--apply"]);
     expect(run.status, describeRun(run)).toBe(0);
     expect(run.reads).toBe(1);
     expect(run.stdout).toContain(
@@ -560,6 +581,13 @@ describe("gate command", () => {
     );
     expect(run.stdout).not.toContain("Dry run:");
     expect(run.stderr).not.toContain("Run npm run deprecate-v2-package -- --apply to write");
+  });
+
+  it("stops on an unexpected version in the registry", () => {
+    const run = runGate(frozenDocument({ extraVersions: ["4.9.2"] }), ["check"]);
+    expect(run.status, describeRun(run)).toBe(1);
+    expect(run.reads).toBe(1);
+    expect(run.stderr).toContain("unexpected 4.9.2");
   });
 
   it("refuses to write outside its own npm lifecycle script", () => {
@@ -570,19 +598,14 @@ describe("gate command", () => {
   });
 
   it("previews the npm write scope separately from the observed gaps", () => {
-    const run = runGate(
-      frozenDocument({
-        versions: { "4.1.2-rc.1": {}, "5.1.2": { deprecated: DEPRECATION_MESSAGE } },
-      }),
-      ["deprecate"],
-    );
+    const run = runGate(frozenDocument({ missingMessage: ["4.1.2-rc.1"] }), ["deprecate"]);
     expect(run.status, describeRun(run)).toBe(0);
     expect(run.reads).toBe(1);
     expect(run.stdout).toContain(
       `Dry run: npm deprecate targets every version matching ${STANDALONE_PACKAGE_NAME}@<=${FROZEN_VERSION}.`,
     );
     expect(run.stdout).toContain(
-      "Registry snapshot: 1 of 2 published versions lack the canonical deprecation message.",
+      "Registry snapshot: 1 of 53 published versions lack the canonical deprecation message.",
     );
     expect(run.stdout).toContain(DEPRECATION_MESSAGE);
   });
