@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -687,9 +688,9 @@ describe("runInstallScriptGate", () => {
     const output: string[] = [];
     expect(() =>
       runInstallScriptGate({
-        lockfilePath: new URL("../package-lock.json", import.meta.url).pathname,
+        lockfilePath: fileURLToPath(new URL("../package-lock.json", import.meta.url)),
         log: (message) => output.push(message),
-        manifestPath: new URL("../package.json", import.meta.url).pathname,
+        manifestPath: fileURLToPath(new URL("../package.json", import.meta.url)),
         warn: (message) => output.push(message),
       }),
     ).not.toThrow();
@@ -698,7 +699,7 @@ describe("runInstallScriptGate", () => {
 });
 
 describe("command line", () => {
-  const cliPath = new URL("./check-install-scripts-cli.mjs", import.meta.url).pathname;
+  const cliPath = fileURLToPath(new URL("./check-install-scripts-cli.mjs", import.meta.url));
 
   /**
    * Run the command entry in a throwaway project directory.
