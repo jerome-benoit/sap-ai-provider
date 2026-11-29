@@ -112,6 +112,7 @@ describe("version comparison", () => {
     expect(parseVersion("5.1.2-a..1")).toBeUndefined();
     expect(parseVersion("v5.1.2")).toBeUndefined();
     expect(parseVersion("5.1.2 ")).toBeUndefined();
+    expect(parseVersion("5.1.2\n")).toBeUndefined();
     expect(parseVersion("latest")).toBeUndefined();
     expect(parseVersion(`5.1.2-${"a".repeat(260)}`)).toBeUndefined();
   });
@@ -579,10 +580,16 @@ describe("gate command", () => {
   });
 
   it("stops on a missing version in the registry", () => {
-    const removed = EXPECTED_VERSIONS[0];
-    if (!removed) throw new Error("Expected the frozen pin to list versions");
-    const versions = Object.fromEntries(EXPECTED_VERSIONS.slice(1).map((version) => [version, {}]));
-    const run = runGate(frozenDocument({ versions }), ["check"]);
+    const removed = "4.1.2";
+    expect(EXPECTED_VERSIONS).toContain(removed);
+    expect(removed).not.toBe(FROZEN_VERSION);
+    const versions = Object.fromEntries(
+      EXPECTED_VERSIONS.filter((version) => version !== removed).map((version) => [version, {}]),
+    );
+    expect(Object.hasOwn(versions, FROZEN_VERSION)).toBe(true);
+    const document = frozenDocument({ versions });
+    expect(document["dist-tags"]).toEqual({ latest: FROZEN_VERSION });
+    const run = runGate(document, ["check"]);
     expect(run.status, describeRun(run)).toBe(1);
     expect(run.reads).toBe(1);
     expect(run.stderr).toContain("holds a different version set");
