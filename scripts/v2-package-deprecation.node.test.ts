@@ -16,7 +16,6 @@ import {
   parseArguments,
   parseVersion,
   STANDALONE_PACKAGE_NAME,
-  versionsAbove,
   versionsWithoutMessage,
 } from "./v2-package-deprecation";
 
@@ -58,7 +57,7 @@ function frozenDocument(
   const versionSet = literal
     ? Object.keys(literal)
     : [...new Set([...EXPECTED_VERSIONS, ...(extraVersions ?? [])])];
-  const missing = new Set(missingMessage ?? EXPECTED_VERSIONS);
+  const missing = new Set(missingMessage ?? versionSet);
   return {
     "dist-tags": distTags ?? { latest: FROZEN_VERSION },
     name: name ?? STANDALONE_PACKAGE_NAME,
@@ -106,7 +105,7 @@ describe("version comparison", () => {
     expect(parseVersion("5.2.0-rc.1")).toEqual({ build: ["5", "2", "0"], prerelease: ["rc", "1"] });
   });
 
-  it("rejects every version npm could not publish", () => {
+  it("rejects versions outside the gate's grammar or length cap", () => {
     expect(parseVersion("5.1.2+build.7")).toBeUndefined();
     expect(parseVersion("5.01.2")).toBeUndefined();
     expect(parseVersion("5.1.2-01")).toBeUndefined();
@@ -147,17 +146,6 @@ describe("version comparison", () => {
     expect(() => {
       compareVersions("5.1.2", "next");
     }).toThrow("Not a semantic version: next");
-  });
-});
-
-describe("freeze check", () => {
-  it("reports versions above the frozen ceiling", () => {
-    const published = ["4.0.0", "5.1.2", "5.2.0", "5.10.0", "5.2.0-rc.0"];
-    expect(versionsAbove(published, FROZEN_VERSION)).toEqual(["5.2.0-rc.0", "5.2.0", "5.10.0"]);
-  });
-
-  it("accepts a registry that holds nothing above the ceiling", () => {
-    expect(versionsAbove(["5.1.2", "4.4.12-rc.0", "5.1.2"], FROZEN_VERSION)).toEqual([]);
   });
 });
 
@@ -588,6 +576,19 @@ describe("gate command", () => {
     expect(run.status, describeRun(run)).toBe(1);
     expect(run.reads).toBe(1);
     expect(run.stderr).toContain("unexpected 4.9.2");
+  });
+
+  it("stops on a missing version in the registry", () => {
+    const removed = EXPECTED_VERSIONS[0];
+    if (!removed) throw new Error("Expected the frozen pin to list versions");
+    const versions = Object.fromEntries(EXPECTED_VERSIONS.slice(1).map((version) => [version, {}]));
+    const run = runGate(frozenDocument({ versions }), ["check"]);
+    expect(run.status, describeRun(run)).toBe(1);
+    expect(run.reads).toBe(1);
+    expect(run.stderr).toContain("holds a different version set");
+    expect(run.stderr).toContain(`missing ${removed}`);
+    expect(run.stderr).not.toContain("unexpected");
+    expect(run.stdout).not.toContain("Freeze holds");
   });
 
   it("refuses to write outside its own npm lifecycle script", () => {

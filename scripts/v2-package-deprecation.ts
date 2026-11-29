@@ -104,9 +104,9 @@ export const DEPRECATION_MESSAGE = [
 const MAXIMUM_VERSION_LENGTH = 256;
 
 /**
- * Canonical npm version grammar: three unprefixed numbers and an optional prerelease of
+ * Version grammar this gate applies: three unprefixed numbers and an optional prerelease of
  * dot-separated identifiers, where a fully numeric identifier carries no leading zero. Build
- * metadata is absent because npm will not publish it.
+ * metadata is excluded by this grammar.
  */
 const versionPattern =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?$/;
@@ -290,7 +290,7 @@ export function parseArguments(args: readonly string[]): Invocation {
 /**
  * Split a canonical version into its numeric build and its prerelease identifiers.
  * @param value - Version string to parse
- * @returns Parsed version, or undefined when npm could not have published the string
+ * @returns Parsed version, or undefined when the string exceeds the gate's length cap or fails its grammar
  */
 export function parseVersion(value: string): ParsedVersion | undefined {
   if (value.length > MAXIMUM_VERSION_LENGTH) {
@@ -305,16 +305,6 @@ export function parseVersion(value: string): ParsedVersion | undefined {
     build: [major, minor, patch],
     prerelease: prerelease ? prerelease.split(".") : [],
   };
-}
-
-/**
- * List the versions that sort strictly above a ceiling.
- * @param versions - Published version strings
- * @param ceiling - Ceiling every listed version must not exceed
- * @returns Versions above the ceiling, sorted
- */
-export function versionsAbove(versions: readonly string[], ceiling: string): string[] {
-  return versions.filter((version) => compareVersions(version, ceiling) > 0).sort(compareVersions);
 }
 
 /**
@@ -379,8 +369,8 @@ function isUnavailableRegistryDocument(error: unknown): boolean {
 /**
  * Reject any registry document this gate cannot read as the frozen standalone package.
  *
- * An empty versions table, a document for another package name, a version key npm could not have
- * published, a missing or moved `latest` tag, a dist-tag pointing outside the table, or a version
+ * An empty versions table, a document for another package name, a version key outside the gate's
+ * grammar or length cap, a missing or moved `latest` tag, a dist-tag pointing outside the table, or a version
  * record whose identity does not match its key all stop the gate: each of them would otherwise let
  * `check` report a held freeze and `verify` report full coverage over a document that proves
  * nothing.
