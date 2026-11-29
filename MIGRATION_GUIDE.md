@@ -19,7 +19,7 @@ versions (V2, V3, V4) and AI SDK versions (5, 6, 7).
 - **`@jerome-benoit/sap-ai-provider-v2` (Deprecated V2 Facade Package)**:
   - **Status**: Deprecated and frozen at version 5.1.2. No further release is
     published under this package name, and `npm run check-v2-package` guards
-    that ceiling in continuous integration. `npm install` keeps working for the
+    the frozen set in continuous integration. `npm install` keeps working for the
     frozen versions.
   - **What To Use Instead**: the `/v2` subpath of `@jerome-benoit/sap-ai-provider`.
     It exposes the same `LanguageModelV2`/`EmbeddingModelV2` facade and the same
