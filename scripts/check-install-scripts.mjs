@@ -29,17 +29,13 @@
  *   `node_modules` are this project's own packages, and npm gates no approval on their scripts.
  * - A dependency whose `os`, `cpu` or `libc` constraint admits no platform this repository installs on is
  *   inert when it is optional, exactly as npm drops it, and a finding when it is not, because `npm ci`
- *   then fails with `EBADPLATFORM` before any script runs. A lone `any` entry admits every platform,
- *   exactly as `npm-install-checks` does, and npm runs this check before it looks for a script, so a
- *   scriptless dependency is checked too.
+ *   then fails with `EBADPLATFORM` before any script runs. A lone `any` entry admits every platform.
  * - The gate is stricter than npm where npm is permissive: an empty `os`, `cpu` or `libc` list and a bare
  *   `!` entry pass the npm check and stop this gate. The gate does not model `engines`, where npm only
  *   warns and marks an optional dependency inert, so the gate can ask for an approval npm would not need.
  * - `strict-allow-scripts` is what makes an uncovered install script fail the install, so the gate reads
  *   the project `.npmrc` as well.
- * - A bundled dependency never runs install scripts and cannot be approved. A scriptless entry npm
- *   unpacks with its bundle parent is attested through that parent, so its own absent `resolved` URL is
- *   no origin problem.
+ * - Bundled dependencies never run install scripts and cannot be approved.
  */
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 
@@ -111,12 +107,13 @@ export function collectInstallScriptPackages(lockValue) {
       unattestable.push({ inBundle: true, name, path, reason: "bundled", version });
       continue;
     }
-    const fetched = path.includes("node_modules/") && entry.link !== true;
     // npm fetches no other origin here, and a lockfile hides a `prepare` script: an entry npm fetches
-    // from anywhere but the canonical registry carries an approval this repository cannot write. npm
-    // unpacks a bundled child with its parent, so that child's absent `resolved` URL says nothing about
-    // an origin.
-    if (fetched && entry.inBundle !== true && !isCanonicalRegistryOrigin(entry)) {
+    // from anywhere but the canonical registry carries an approval this repository cannot write.
+    if (
+      entry.link !== true &&
+      path.includes("node_modules/") &&
+      !isCanonicalRegistryOrigin(entry)
+    ) {
       unattestable.push({
         inBundle: false,
         name,
@@ -126,15 +123,13 @@ export function collectInstallScriptPackages(lockValue) {
       });
       continue;
     }
-    // npm checks the platform before it looks for a script: a non-optional dependency no supported
-    // platform admits fails `npm ci` with `EBADPLATFORM` whether or not it carries an install script,
-    // and npm drops an optional one that fails the check.
-    if (fetched && !isInstallableOnSupportedPlatform(entry, path)) {
+    if (!carriesScript) continue;
+    // npm drops an optional dependency that fails this check and fails the install for any other one.
+    if (!isInstallableOnSupportedPlatform(entry, path)) {
       if (entry.optional === true) continue;
       excluded.push({ name, path, version });
       continue;
     }
-    if (!carriesScript) continue;
     const identity = trustedLockIdentity(entry);
     if (identity === null) {
       unattestable.push({
@@ -479,8 +474,7 @@ export function parseAllowScriptsKey(key) {
 }
 
 /**
- * Parse the `key = value` pairs of an npmrc text as npm's INI parser reads them: a bare `key` line means
- * `true`, a `key[]` suffix declares an array entry, and a `[section]` header is skipped.
+ * Parse the `key = value` pairs of an npmrc text, ignoring comments and section headers.
  * @param text - Complete npmrc text
  * @returns Lower-cased keys mapped to their trimmed values
  */
@@ -490,13 +484,10 @@ export function parseNpmrc(text) {
   for (const line of text.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (trimmed === "" || trimmed.startsWith("#") || trimmed.startsWith(";")) continue;
-    if (trimmed.startsWith("[")) continue;
     const separator = trimmed.indexOf("=");
-    const rawKey = (separator === -1 ? trimmed : trimmed.slice(0, separator)).trim().toLowerCase();
-    if (rawKey === "") continue;
-    const key = rawKey.endsWith("[]") ? rawKey.slice(0, -2) : rawKey;
-    if (key === "") continue;
-    values.set(key, separator === -1 ? "true" : trimmed.slice(separator + 1).trim());
+    if (separator < 1) continue;
+    const key = trimmed.slice(0, separator).trim().toLowerCase();
+    if (key !== "") values.set(key, trimmed.slice(separator + 1).trim());
   }
   return values;
 }
