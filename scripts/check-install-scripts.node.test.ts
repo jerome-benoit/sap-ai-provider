@@ -8,9 +8,11 @@ import { describe, expect, it } from "vitest";
 import {
   collectInstallScriptPackages,
   evaluateInstallScriptPolicy,
+  evaluateNpmrcPolicy,
   isInstallableOnSupportedPlatform,
   MAXIMUM_LOCKFILE_BYTES,
   parseAllowScriptsKey,
+  parseNpmrc,
   planAllowScriptsRewrite,
   renderAllowScriptsBlock,
   runInstallScriptGate,
@@ -114,7 +116,7 @@ describe("parseAllowScriptsKey", () => {
     });
   });
 
-  it("rejects every key form npm drops", () => {
+  it("rejects every key form this repository will not approve", () => {
     expect(parseAllowScriptsKey("lefthook@^2.2.4")).toMatchObject({
       kind: "invalid",
       reason: "range",
@@ -153,13 +155,18 @@ describe("parseAllowScriptsKey", () => {
       kind: "invalid",
       reason: "whitespace",
     });
+  });
+
+  it("reads a padded key after trimming it", () => {
+    // npm trims an entry key, so padding is a style drift the policy reports, not a broken key.
     expect(parseAllowScriptsKey(" lefthook@2.2.4")).toMatchObject({
-      kind: "invalid",
-      reason: "padded",
+      kind: "version",
+      name: "lefthook",
+      versions: ["2.2.4"],
     });
     expect(parseAllowScriptsKey("lefthook ")).toMatchObject({
-      kind: "invalid",
-      reason: "padded",
+      kind: "name-only",
+      name: "lefthook",
     });
   });
 });
@@ -176,6 +183,9 @@ describe("isInstallableOnSupportedPlatform", () => {
     expect(isInstallableOnSupportedPlatform({ os: ["!win32"] }, "node_modules/a")).toBe(true);
     expect(isInstallableOnSupportedPlatform({ cpu: ["x64"] }, "node_modules/a")).toBe(true);
     expect(isInstallableOnSupportedPlatform({ libc: ["glibc"] }, "node_modules/a")).toBe(true);
+    expect(isInstallableOnSupportedPlatform({ cpu: ["any"] }, "node_modules/a")).toBe(true);
+    expect(isInstallableOnSupportedPlatform({ libc: ["any"] }, "node_modules/a")).toBe(true);
+    expect(isInstallableOnSupportedPlatform({ os: ["any", "linux"] }, "node_modules/a")).toBe(true);
   });
 
   it("drops packages no CI platform installs", () => {
@@ -250,6 +260,10 @@ describe("collectInstallScriptPackages", () => {
         "node_modules/freebsd-only": dependency("freebsd-only", "1.0.0", { os: ["freebsd"] }),
         "node_modules/lefthook": dependency("lefthook", "2.2.4"),
         "node_modules/musl-only": dependency("musl-only", "1.0.0", { libc: ["musl"] }),
+        "node_modules/optional-freebsd": dependency("optional-freebsd", "1.0.0", {
+          optional: true,
+          os: ["freebsd"],
+        }),
         "node_modules/pkg": dependency("@scope/pkg", "1.0.0"),
         "node_modules/plain": { resolved: tarball("plain", "1.0.0"), version: "1.0.0" },
         "node_modules/scripted": {
@@ -265,6 +279,11 @@ describe("collectInstallScriptPackages", () => {
       { inBundle: false, name: "scripted", path: "node_modules/scripted", version: "1.0.0" },
     ]);
     expect(collected.unattestable).toEqual([]);
+    // npm marks the optional entry inert and fails the install for each non-optional one.
+    expect(collected.excluded).toEqual([
+      { name: "freebsd-only", path: "node_modules/freebsd-only", version: "1.0.0" },
+      { name: "musl-only", path: "node_modules/musl-only", version: "1.0.0" },
+    ]);
   });
 
   it("reports sources the gate cannot attest", () => {
@@ -393,7 +412,7 @@ describe("evaluateInstallScriptPolicy", () => {
       lock({ "node_modules/lefthook": dependency("lefthook", "2.2.4") }),
     );
     expect(evaluation.warnings.map((warning) => warning.code)).toEqual(["stale-entry"]);
-    expect(evaluation.warnings[0]?.detail).toContain("run npm run sync-install-scripts");
+    expect(evaluation.warnings[0]?.detail).toContain("npm run sync-install-scripts");
   });
 
   it("requires every resolved version of a package the tree holds twice", () => {
@@ -418,6 +437,52 @@ describe("evaluateInstallScriptPolicy", () => {
     expect(() => evaluateInstallScriptPolicy({ allowScripts: [], name: "p" }, lock())).toThrow(
       "Expected package.json allowScripts to be an object",
     );
+  });
+
+  it("stops on a dependency no CI platform installs and nobody marked optional", () => {
+    const evaluation = evaluateInstallScriptPolicy(
+      manifest({ "freebsd-only@1.0.0": true }),
+      lock({
+        "node_modules/freebsd-only": dependency("freebsd-only", "1.0.0", { os: ["freebsd"] }),
+      }),
+    );
+    expect(evaluation.findings.map((finding) => finding.code)).toEqual(["platform"]);
+    expect(evaluation.findings[0]?.detail).toContain("EBADPLATFORM");
+  });
+
+  it("passes a dependency npm still installs under a lone any constraint", () => {
+    const evaluation = evaluateInstallScriptPolicy(
+      manifest({ "lefthook@2.2.4": true }),
+      lock({
+        "node_modules/lefthook": dependency("lefthook", "2.2.4", { cpu: ["any"], os: ["any"] }),
+      }),
+    );
+    expect(evaluation.findings).toEqual([]);
+    expect(evaluation.warnings).toEqual([]);
+  });
+
+  it("lets a denial win over an approval of the same version", () => {
+    const evaluation = evaluateInstallScriptPolicy(
+      { allowScripts: { "lefthook@2.2.4": false, "lefthook@2.2.4 ": true }, name: "project" },
+      lock({ "node_modules/lefthook": dependency("lefthook", "2.2.4") }),
+    );
+    expect(evaluation.findings).toEqual([]);
+    expect(evaluation.warnings.map((warning) => warning.code)).toEqual(["padded-entry", "denied"]);
+    expect(evaluation.warnings[1]?.detail).toContain("overrides the approval");
+  });
+
+  it("stops on a non-registry dependency whose scripts the lockfile hides", () => {
+    const evaluation = evaluateInstallScriptPolicy(
+      manifest(),
+      lock({
+        "node_modules/from-git": {
+          resolved: "git+ssh://git@github.com/owner/from-git.git#abcdef",
+          version: "1.0.0",
+        },
+      }),
+    );
+    expect(evaluation.findings.map((finding) => finding.code)).toEqual(["unattestable"]);
+    expect(evaluation.findings[0]?.remediation).toContain("canonical registry release");
   });
 });
 
@@ -501,6 +566,24 @@ describe("planAllowScriptsRewrite", () => {
     expect(updates).toEqual([]);
     expect(plan).toEqual({ "esbuild@0.28.2": null, "lefthook@2.2.3": true });
   });
+
+  it("moves a prerelease pin by semver precedence", () => {
+    const newer = planAllowScriptsRewrite(
+      manifest({ "pkg@2.0.0-beta.2": true }),
+      lock({ "node_modules/pkg": dependency("pkg", "2.0.0-beta.10") }),
+    );
+    expect(newer.updates).toEqual(['"pkg@2.0.0-beta.2" -> "pkg@2.0.0-beta.10"']);
+    const release = planAllowScriptsRewrite(
+      manifest({ "pkg@2.0.0-beta": true }),
+      lock({ "node_modules/pkg": dependency("pkg", "2.0.0") }),
+    );
+    expect(release.updates).toEqual(['"pkg@2.0.0-beta" -> "pkg@2.0.0"']);
+    const older = planAllowScriptsRewrite(
+      manifest({ "pkg@2.0.0-beta.10": true }),
+      lock({ "node_modules/pkg": dependency("pkg", "2.0.0-beta.9") }),
+    );
+    expect(older.updates).toEqual([]);
+  });
 });
 
 describe("renderAllowScriptsBlock", () => {
@@ -550,6 +633,15 @@ describe("renderAllowScriptsBlock", () => {
       renderAllowScriptsBlock('{"allowScripts": {}, "nested": {"allowScripts": {}}}', {}),
     ).toThrow("package.json has more than one allowScripts key");
   });
+
+  it("accepts whitespace between the allowScripts key and its block", () => {
+    const updated = renderAllowScriptsBlock(
+      '{\n  "allowScripts"\n  : {\n    "lefthook@2.2.3": true\n  }\n}\n',
+      { "lefthook@2.2.4": true },
+    );
+    expect(updated).toContain('"lefthook@2.2.4": true');
+    expect(updated).toContain('"allowScripts"\n  : {');
+  });
 });
 
 describe("runInstallScriptGate", () => {
@@ -581,6 +673,7 @@ describe("runInstallScriptGate", () => {
         manifestPath: "package.json",
         readLockfile: () => JSON.stringify(lock(input.lockPackages)),
         readManifest: () => manifestText,
+        readNpmrc: () => "strict-allow-scripts=true\n",
         warn: (message) => output.push(message),
         writeManifest: (filePath, text) => written.push([filePath, text]),
       });
@@ -646,6 +739,7 @@ describe("runInstallScriptGate", () => {
     expect(result).toThrow("install-script approval problem(s)");
     expect(written).toEqual([]);
     expect(output.join("\n")).not.toContain("Rewrote allowScripts");
+    expect(output.join("\n")).toContain("moves drifted pins only when they are the only findings");
   });
 
   it("refuses to rewrite when another entry is malformed", () => {
@@ -698,6 +792,24 @@ describe("runInstallScriptGate", () => {
   });
 });
 
+describe("npm configuration", () => {
+  it("parses npmrc keys, ignoring comments and sections", () => {
+    const values = parseNpmrc("# comment\n[here]\nStrict-Allow-Scripts = true\n; note\nnovalue\n");
+    expect(values.get("strict-allow-scripts")).toBe("true");
+    expect(values.has("novalue")).toBe(false);
+  });
+
+  it("reports each way the npmrc drops the enforcement", () => {
+    expect(evaluateNpmrcPolicy("").findings.map((finding) => finding.code)).toEqual(["npmrc"]);
+    expect(evaluateNpmrcPolicy("strict-allow-scripts=true\n").findings).toEqual([]);
+    expect(
+      evaluateNpmrcPolicy(
+        "strict-allow-scripts=true\ndangerously-allow-all-scripts=1\nallow-scripts=lefthook@2.2.4=true\n",
+      ).findings,
+    ).toHaveLength(2);
+  });
+});
+
 describe("command line", () => {
   const cliPath = fileURLToPath(new URL("./check-install-scripts-cli.mjs", import.meta.url));
 
@@ -709,7 +821,8 @@ describe("command line", () => {
   function runCli(files: Record<string, string>) {
     const cwd = mkdtempSync(join(tmpdir(), "install-scripts-"));
     try {
-      for (const [name, text] of Object.entries(files)) writeFileSync(join(cwd, name), text);
+      const texts = { ".npmrc": "strict-allow-scripts=true\n", ...files };
+      for (const [name, text] of Object.entries(texts)) writeFileSync(join(cwd, name), text);
       return spawnSync(process.execPath, [cliPath], { cwd, encoding: "utf8" });
     } finally {
       rmSync(cwd, { force: true, recursive: true });
@@ -749,5 +862,25 @@ describe("command line", () => {
     });
     expect(spawn.status).toBe(1);
     expect(`${spawn.stderr}${spawn.stdout}`).toContain("exceeds maximum size");
+  });
+
+  it("exits non-zero when the npmrc drops the enforcement", () => {
+    const files = {
+      "package-lock.json": JSON.stringify(
+        lock({ "node_modules/lefthook": dependency("lefthook", "2.2.4") }),
+        null,
+        2,
+      ),
+      "package.json": JSON.stringify({ allowScripts: { "lefthook@2.2.4": true } }, null, 2),
+    };
+    const loose = runCli({ ...files, ".npmrc": "" });
+    expect(loose.status).toBe(1);
+    expect(`${loose.stderr}${loose.stdout}`).toContain("strict-allow-scripts=true");
+    const bypassed = runCli({
+      ...files,
+      ".npmrc": "strict-allow-scripts=true\ndangerously-allow-all-scripts=true\n",
+    });
+    expect(bypassed.status).toBe(1);
+    expect(`${bypassed.stderr}${bypassed.stdout}`).toContain("dangerously-allow-all-scripts");
   });
 });

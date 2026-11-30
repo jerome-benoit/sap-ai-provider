@@ -8,10 +8,9 @@ pre-commit:
     - rebase
   commands:
     install-scripts:
-      priority: -1
-      glob: "{package.json,package-lock.json}"
+      glob: "{package.json,package-lock.json,.npmrc}"
       run: npm run check-install-scripts
-      fail_text: "Install-script approvals are out of sync. Fix a stale pin with: npm run sync-install-scripts"
+      fail_text: "Install-script approvals are out of sync. Run npm run check-install-scripts for the findings; npm run sync-install-scripts moves a drifted pin when no other finding needs a human"
     prettier:
       priority: 1
       glob: "*.{ts,mts,cts,js,mjs,cjs,json,md,css,yaml,yml}"

@@ -100,19 +100,35 @@ accept pull requests.
    an exact `name@version`, and a dependency version change that leaves its entry
    behind makes `npm ci` fail with `ESTRICTALLOWSCRIPTS` before any other check runs.
    That gate is separate from the release-age gate above. Review the new version, then
-   act on the report; both commands read only `package.json` and `package-lock.json`,
-   so they work before any install:
+   act on the report; both commands read only `package.json`, `package-lock.json` and
+   `.npmrc`, so they work before any install:
 
    ```bash
-   npm run check-install-scripts # Report the entries that are out of sync
-   npm run sync-install-scripts # Move one stale pin onto the newer locked version
+   npm run check-install-scripts # Report every approval the lockfile does not back
+   npm run sync-install-scripts # Move one drifted pin onto the newer locked version
    ```
 
-   The rewrite only moves an exact pin of an already approved package onto the newer
-   version the lockfile resolves: it never adds a package, never downgrades, and never
-   widens a key. A package nobody approved, an older version, or an unpinned entry
-   stays a human decision; edit `allowScripts` by hand after reading the dependency.
-   Never bypass either gate with `--dangerously-allow-all-scripts`.
+   `check-install-scripts` stops on a missing, malformed, unpinned, or drifted
+   approval, on a package the manifest never approved, on a dependency under
+   `node_modules` that npm fetches from anywhere but the canonical registry, on a
+   non-optional dependency whose `os`, `cpu` or `libc` constraint admits none of the
+   platforms this repository installs on, and on an `.npmrc` that drops the
+   enforcement. It reports without stopping the install: a `false` denial, an entry key
+   padded with spaces, and an approval naming a version the lockfile no longer
+   resolves.
+
+   `sync-install-scripts` moves an exact pin of an already approved package onto the
+   version the lockfile resolves, by semver precedence, and only while a drifted pin is
+   the only finding. It never adds a package, never downgrades, and never widens a key.
+   A package nobody approved, an older version, an unpinned entry, or a tree holding two
+   versions of one package stays a human decision; edit `allowScripts` by hand after
+   reading the dependency.
+
+   What the gate cannot see: a lockfile carries no `scripts` map, so a package that
+   runs an install script is known only through the `hasInstallScript` flag npm wrote;
+   an approval names a name and a version, never their code; and `engines` constraints
+   are not modelled. Read the dependency before you approve it. Never bypass either
+   gate with `--dangerously-allow-all-scripts`.
 
 4. **Set up environment variables** (optional, for testing)
 
@@ -217,6 +233,7 @@ and type-check + tests on push. For a full validation before opening a PR
 (including build), run:
 
 ```bash
+npm run check-install-scripts && \
 npm run check-lockfile-release-age && \
 npm run check-dependency-audit && \
 npm run type-check && \
@@ -252,15 +269,15 @@ code quality automatically via git hooks. Hooks are installed automatically when
 Lefthook ships an install script, so its pinned `allowScripts` entry has to follow
 every lefthook bump, including the ones a dependency PR opens. `npm ci` otherwise
 fails with `ESTRICTALLOWSCRIPTS`; run `npm run sync-install-scripts` on the branch to
-move the entry onto the newer version the lockfile resolves. The dependency PRs that
-the `autofix` workflow opens carry that rewrite as a pushed commit, so review the
-`allowScripts` line of such a PR like any other approval.
+move the entry onto the newer version the lockfile resolves, then push that line like
+any other part of the PR. No workflow rewrites `allowScripts`: an approval stays a
+human act, so review that line in every dependency PR.
 
 **Pre-commit hook** (runs on every `git commit`):
 
-- **Install-script approvals** — checks that the `allowScripts` entries match the
-  versions `package-lock.json` resolves, when `package.json` or
-  `package-lock.json` is staged (a stale exact pin is fixed by
+- **Install-script approvals** — checks the `allowScripts` entries against the versions
+  `package-lock.json` resolves and attests `.npmrc`, when `package.json`,
+  `package-lock.json` or `.npmrc` is staged (a drifted pin alone is fixed by
   `npm run sync-install-scripts`)
 - **Prettier** — auto-formats staged files (`--write`)
 - **Markdownlint** — auto-fixes staged `.md` files (`--fix`)

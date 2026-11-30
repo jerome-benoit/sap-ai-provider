@@ -27,9 +27,10 @@ Always reference these instructions first and fallback to search or bash command
   - Faster than `npm install` for CI/existing setups
 - **Install-script policy**: `.npmrc` sets `strict-allow-scripts=true`, so `npm ci` runs install
   scripts only for the `allowScripts` entries of `package.json`. A dependency version change leaves
-  its entry stale and makes `npm ci` fail with `ESTRICTALLOWSCRIPTS` before any other check runs.
-  Run `npm run check-install-scripts` before `npm ci`; it needs no installed dependencies. See
-  Dependency Security for what the gate accepts and how to fix a finding.
+  its entry drifted and makes `npm ci` fail with `ESTRICTALLOWSCRIPTS` before any other check runs.
+  Run `npm run check-install-scripts` before `npm ci`; it reads `package.json`, `package-lock.json`
+  and `.npmrc` only, so it needs no installed dependencies. See Dependency Security for what the
+  gate stops on and how to fix a finding.
 
 ### Building
 
@@ -73,22 +74,29 @@ suite does not establish deployability to an Edge isolate without Node compatibi
   `allowScripts` entries of `package.json`. Every entry here pins an exact `name@version`, and a
   dependency version change that leaves such a pin behind fails `npm ci` with
   `ESTRICTALLOWSCRIPTS`. `npm run check-install-scripts` (entry
-  `scripts/check-install-scripts-cli.mjs`, library `scripts/check-install-scripts.mjs`) is the
-  dependency-free gate that reads only `package.json` and `package-lock.json`. It stops on a
-  missing, malformed, unpinned, or stale approval, on a package the manifest never approved, and on
-  a source it cannot attest, and it names the package. npm does honour a bare name or a `name@*`
-  key as covering every version, so the gate reports an unpinned approval instead of accepting it.
-  `npm run sync-install-scripts` rewrites one stale exact pin of an already approved package onto
-  the single newer version the lockfile resolves: it never adds a package, never downgrades, and
-  never widens a key, so a new package, a disjunction, a denial, an unpinned entry, or a tree
-  holding two versions of one package stays a human decision. The gate attests canonical registry
-  tarballs only, so a git, file, or mirror dependency with install scripts is a finding it cannot
-  resolve. CI runs the check in the step `Check install-script approvals` of
-  `.github/workflows/check-pr.yaml` before `npm ci`, and runs the rewrite for pull requests in
-  `.github/workflows/autofix.yml`, whose push puts the new pin on the pull request branch: reading
-  that `allowScripts` line during review stays mandatory. The pre-commit hook runs the check first
-  when `package.json` or `package-lock.json` is staged. Never bypass with
-  `--dangerously-allow-all-scripts`.
+  `scripts/check-install-scripts-cli.mjs`, library `scripts/check-install-scripts.mjs`, types
+  `scripts/check-install-scripts.d.mts`) is the dependency-free gate that reads `package.json`,
+  `package-lock.json` and `.npmrc` only. It stops on a missing, malformed, unpinned, or drifted
+  approval, on a package the manifest never approved, on a dependency under `node_modules` npm
+  fetches from anywhere but the canonical registry (npm runs the `prepare` script of such a
+  dependency and a lockfile carries no `scripts` map), on a non-optional dependency whose `os`,
+  `cpu` or `libc` constraint admits none of the platforms this repository installs on (`npm ci`
+  fails with `EBADPLATFORM`), and on an `.npmrc` that drops `strict-allow-scripts=true` or adds
+  `dangerously-allow-all-scripts` or `allow-scripts`. It names the package and the fix. npm does
+  honour a bare name or a `name@*` key as covering every version, so the gate reports an unpinned
+  approval instead of accepting it. It only warns about a `false` denial, an entry key padded with
+  spaces that npm trims, and an approval naming a version the lockfile no longer resolves.
+  `npm run sync-install-scripts` rewrites an exact pin of an already approved package onto the
+  version the lockfile resolves, by semver precedence, and only while a drifted pin is the only
+  finding: it never adds a package, never downgrades, and never widens a key, so a new package, a
+  disjunction, a denial, an unpinned entry, or a tree holding two versions of one package stays a
+  human decision. The gate cannot read the code behind an approval: it trusts the lockfile
+  `hasInstallScript` flag, and it does not model `engines`, so reading the dependency stays
+  mandatory. CI runs the check in the step `Check install-script approvals` of
+  `.github/workflows/check-pr.yaml` before `npm ci`. No workflow rewrites `allowScripts`, so a
+  dependency PR that bumps an approved package needs `npm run sync-install-scripts` on its branch
+  and an explicit review of that line. The pre-commit hook runs the check when `package.json`,
+  `package-lock.json` or `.npmrc` is staged. Never bypass with `--dangerously-allow-all-scripts`.
 - Run `npm run check-dependency-audit` with registry access. Its entry is
   `scripts/check-dependency-audit-cli.ts`, and the checker library runs nothing on import. It forces production,
   development, optional, and peer scopes despite inherited npm `omit` settings, and audits the
@@ -184,7 +192,7 @@ suite does not establish deployability to an Edge isolate without Node compatibi
 **ALWAYS run this command before committing (CI will fail otherwise):**
 
 ```bash
-npm run check-lockfile-release-age && npm run check-dependency-audit && npm run type-check && npm run test:node && npm run test:edge && npm run prettier-check && npm run lint && npm run build && npm run check-build && npm run build:v2 && npm run check-build:v2
+npm run check-install-scripts && npm run check-lockfile-release-age && npm run check-dependency-audit && npm run type-check && npm run test:node && npm run test:edge && npm run prettier-check && npm run lint && npm run build && npm run check-build && npm run build:v2 && npm run check-build:v2
 ```
 
 **Detailed checklist and standards**: See [Contributing Guide - Pre-Commit Checklist](../CONTRIBUTING.md#pre-commit-checklist)
@@ -215,7 +223,7 @@ Since full example testing requires SAP credentials, validate changes using this
 **Complete CI-like validation command:**
 
 ```bash
-npm run check-lockfile-release-age && npm run check-dependency-audit && npm run type-check && npm run test:node && npm run test:edge && npm run prettier-check && npm run lint && npm run build && npm run check-build && npm run build:v2 && npm run check-build:v2
+npm run check-install-scripts && npm run check-lockfile-release-age && npm run check-dependency-audit && npm run type-check && npm run test:node && npm run test:edge && npm run prettier-check && npm run lint && npm run build && npm run check-build && npm run build:v2 && npm run check-build:v2
 ```
 
 All commands should pass; execution time depends on the environment.
@@ -367,7 +375,7 @@ npm ci                    # Clean install + Lefthook hooks (no build)
 
 # Development
 npm run check-install-scripts # Install-script approvals against the lockfile (no install)
-npm run sync-install-scripts # Move one stale pin onto the newer locked version (never back)
+npm run sync-install-scripts # Move one drifted pin onto the newer locked version (never back)
 npm run type-check        # ~2s - TypeScript validation
 npm run test:node        # ~1s - Canonical Node.js suite
 npm run test:edge        # ~1s - Edge runtime tests
@@ -493,6 +501,7 @@ When acting as a PR reviewer, you must first thoroughly analyze and understand t
 Before approving any PR, verify ALL of these pass:
 
 ```bash
+npm run check-install-scripts &&
 npm run check-lockfile-release-age &&
 npm run check-dependency-audit &&
 npm run type-check &&
