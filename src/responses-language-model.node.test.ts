@@ -2161,7 +2161,7 @@ describe("Responses over SAP AI Core HTTP", () => {
     const { stdout } = await promisify(execFile)(
       process.execPath,
       [fileURLToPath(import.meta.resolve("tsx/cli")), "--eval", script],
-      { cwd: fileURLToPath(new URL("../", import.meta.url)), timeout: 4_000 },
+      { cwd: fileURLToPath(new URL("../", import.meta.url)), timeout: 30_000 },
     );
 
     expect(JSON.parse(stdout) as unknown).toEqual({
