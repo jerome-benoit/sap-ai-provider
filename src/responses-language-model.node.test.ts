@@ -2161,7 +2161,11 @@ describe("Responses over SAP AI Core HTTP", () => {
     const { stdout } = await promisify(execFile)(
       process.execPath,
       [fileURLToPath(import.meta.resolve("tsx/cli")), "--eval", script],
-      { cwd: fileURLToPath(new URL("../", import.meta.url)), timeout: 4_000 },
+      // Child cost is esbuild transpilation of the whole provider graph plus one HTTP round
+      // trip. Warm local cost is ~0.8 s; a shared macOS CI runner under isolated workers
+      // exceeded 4 s while the behavior itself stayed correct. The assertions on stdout and
+      // `requests` are the correctness guard; this only bounds a hang.
+      { cwd: fileURLToPath(new URL("../", import.meta.url)), timeout: 30_000 },
     );
 
     expect(JSON.parse(stdout) as unknown).toEqual({
