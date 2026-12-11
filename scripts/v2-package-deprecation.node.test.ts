@@ -32,7 +32,7 @@ const DOCUMENT_URL = `https://registry.npmjs.org/${encodeURIComponent(STANDALONE
  * every version lacking the canonical message; pass `missingMessage: []` for the all-covered
  * state with every record carrying the message.
  * @param overrides - Changes to the frozen defaults
- * @param overrides."dist-tags"
+ * @param overrides."dist-tags" - Registry dist-tags override (dist-tag coherence tests)
  * @param overrides.name - Package name override (identity-coherence tests)
  * @param overrides.versions - Literal replacement of the versions table (validation-error tests)
  * @param overrides.missingMessage - Versions that lack the canonical message (default: every version)
