@@ -1688,12 +1688,10 @@ authentication is enabled. That write pins `--dry-run=false`, because an inherit
 dry-run setting makes npm skip the write and still exit zero, and it selects the
 versions with a range that stops at the frozen version, so a registry read newer
 than the gate snapshot cannot widen it. `npm run verify-v2-package` reads the
-registry again and fails while any version still lacks the message. Until that write has
-run, `verify` stays out of continuous integration; after it, add it beside
-`check-v2-package` in the two jobs that already run it — `validation` of
+registry again and fails while any version still lacks the message. It runs beside
+`check-v2-package` in the two jobs that already run that guard — `validation` of
 `.github/workflows/check-pr.yaml`, under that step's existing `runner.os == 'Linux'`
-condition, and `build` of `.github/workflows/npm-publish-packages.yml` — and retire this
-sentence.
+condition, and `build` of `.github/workflows/npm-publish-packages.yml`.
 
 ### Key Design Decisions
 

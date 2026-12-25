@@ -79,3 +79,6 @@ jobs:
       - name: Check standalone V2 package freeze
         if: runner.os == 'Linux'
         run: npm run check-v2-package
+      - name: Check standalone V2 deprecation coverage
+        if: runner.os == 'Linux'
+        run: npm run verify-v2-package

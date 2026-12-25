@@ -48,6 +48,8 @@ jobs:
         run: npm run check-dependency-audit
       - name: Check standalone V2 package freeze
         run: npm run check-v2-package
+      - name: Check standalone V2 deprecation coverage
+        run: npm run verify-v2-package
       - run: npm run type-check
       - run: npm run lint
       - run: npm run build
