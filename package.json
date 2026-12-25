@@ -123,9 +123,9 @@
     "verify-v2-package": "tsx scripts/v2-package-deprecation-cli.ts verify"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^4.0.142",
+    "@ai-sdk/openai": "^4.0.143",
     "@ai-sdk/provider": "^4.0.43",
-    "@ai-sdk/provider-utils": "^5.0.97",
+    "@ai-sdk/provider-utils": "^5.0.98",
     "@sap-ai-sdk/ai-api": "^2.19.2",
     "@sap-ai-sdk/core": "^2.19.2",
     "@sap-ai-sdk/foundation-models": "^2.19.2",
@@ -141,13 +141,13 @@
     "@eslint/js": "10.0.1",
     "@types/node": "24.19.5",
     "@vitest/coverage-v8": "5.1.2",
-    "ai": "7.1.16",
+    "ai": "7.1.17",
     "dotenv": "18.0.10",
     "eslint": "10.17.0",
-    "eslint-plugin-jsdoc": "65.9.0",
+    "eslint-plugin-jsdoc": "65.9.1",
     "eslint-plugin-perfectionist": "5.14.0",
     "github-slugger": "2.0.0",
-    "globals": "17.15.0",
+    "globals": "17.15.1",
     "lefthook": "2.3.3",
     "link-check": "5.6.0",
     "markdown-it": "15.2.0",
@@ -158,7 +158,7 @@
     "tsup": "9.0.0",
     "tsx": "4.23.16",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.76.0",
+    "typescript-eslint": "8.77.0",
     "vitest": "5.1.2"
   },
   "overrides": {
