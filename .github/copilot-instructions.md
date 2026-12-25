@@ -162,7 +162,7 @@ suite does not establish deployability to an Edge isolate without Node compatibi
 **ALWAYS run this command before committing (CI will fail otherwise):**
 
 ```bash
-npm run check-lockfile-release-age && npm run check-dependency-audit && npm run type-check && npm run test:node && npm run test:edge && npm run prettier-check && npm run lint && npm run build && npm run check-build && npm run check-v2-package
+npm run check-lockfile-release-age && npm run check-dependency-audit && npm run type-check && npm run test:node && npm run test:edge && npm run prettier-check && npm run lint && npm run build && npm run check-build && npm run check-v2-package && npm run verify-v2-package
 ```
 
 **Detailed checklist and standards**: See [Contributing Guide - Pre-Commit Checklist](../CONTRIBUTING.md#pre-commit-checklist)
@@ -193,7 +193,7 @@ Since full example testing requires SAP credentials, validate changes using this
 **Complete CI-like validation command:**
 
 ```bash
-npm run check-lockfile-release-age && npm run check-dependency-audit && npm run type-check && npm run test:node && npm run test:edge && npm run prettier-check && npm run lint && npm run build && npm run check-build && npm run check-v2-package
+npm run check-lockfile-release-age && npm run check-dependency-audit && npm run type-check && npm run test:node && npm run test:edge && npm run prettier-check && npm run lint && npm run build && npm run check-build && npm run check-v2-package && npm run verify-v2-package
 ```
 
 All commands should pass; execution time depends on the environment.
@@ -327,7 +327,7 @@ All commands should pass; execution time depends on the environment.
 - **GitHub Actions**: `.github/workflows/check-pr.yaml` runs on PRs targeting `main` and pushes to `main`
 - **CI checks**: candidate dependency-free gates run before installs in validation and autofix; the separate `pull_request_target`/`push` trusted workflow never checks out or executes PR head code and publishes its dedicated status context on the exact PR head; the candidate lockfile attestation job runs first, then the `validation` job installs and runs the complete-scope dependency audit, type-check, Node/Edge tests, and builds on Ubuntu, macOS, and Windows with Node.js 24; lint and format run once on Ubuntu
 - **Build coverage**: portable artifact checks validate the main V3/V2/V4 build on every OS; the main build also validates ESM/CommonJS declaration routing
-- **Publishing**: `.github/workflows/npm-publish-packages.yml` requires the exact release SHA on `main` with a successful exact-SHA `push` run of the dedicated trusted lockfile workflow; its `build` job re-runs the release-age checker, the complete-scope dependency audit, and the standalone V2 freeze check, and the publish job requires that job, then publishes the package
+- **Publishing**: `.github/workflows/npm-publish-packages.yml` requires the exact release SHA on `main` with a successful exact-SHA `push` run of the dedicated trusted lockfile workflow; its `build` job re-runs the release-age checker, the complete-scope dependency audit, the standalone V2 freeze check, and the standalone V2 deprecation coverage check, and the publish job requires that job, then publishes the package
 - **Runtime coverage**: Node and Edge suites run sequentially within each OS job; Edge excludes `*.node.test.ts`
 
 ### Package Dependencies
@@ -364,7 +364,7 @@ npm run lint:md:fix      # Auto-fix Markdown lint issues
 npm run clean            # Remove dist/ directory
 
 # Complete validation
-npm run check-lockfile-release-age && npm run check-dependency-audit && npm run type-check && npm run test:node && npm run test:edge && npm run prettier-check && npm run lint && npm run build && npm run check-build && npm run check-v2-package
+npm run check-lockfile-release-age && npm run check-dependency-audit && npm run type-check && npm run test:node && npm run test:edge && npm run prettier-check && npm run lint && npm run build && npm run check-build && npm run check-v2-package && npm run verify-v2-package
 
 # Examples (requires SAP service key)
 npx tsx examples/example-generate-text.ts

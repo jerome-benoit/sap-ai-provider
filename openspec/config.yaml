@@ -79,7 +79,7 @@ context: |
   - Edge excludes *.node.test.ts; CI has no Node-version or AI SDK-major matrix
 
   ### Validation Command
-  npm run check-lockfile-release-age && npm run check-dependency-audit && npm run type-check && npm run test:node && npm run test:edge && npm run prettier-check && npm run lint && npm run build && npm run check-build && npm run check-v2-package
+  npm run check-lockfile-release-age && npm run check-dependency-audit && npm run type-check && npm run test:node && npm run test:edge && npm run prettier-check && npm run lint && npm run build && npm run check-build && npm run check-v2-package && npm run verify-v2-package
 
 # Per-artifact rules (optional)
 # Add custom rules for specific artifacts.
