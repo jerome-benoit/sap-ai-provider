@@ -479,7 +479,8 @@ npm run prettier-check &&
 npm run lint &&
 npm run build &&
 npm run check-build &&
-npm run check-v2-package
+npm run check-v2-package &&
+npm run verify-v2-package
 ```
 
 **Documentation Checks:**
