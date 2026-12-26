@@ -28,9 +28,9 @@ const DOCUMENT_URL = `https://registry.npmjs.org/${encodeURIComponent(STANDALONE
 
 /**
  * Build the registry document of the frozen standalone package: the exact version set it held at
- * freeze time, every record carrying its identity. The default state is the live registry today —
- * every version lacking the canonical message; pass `missingMessage: []` for the all-covered
- * state with every record carrying the message.
+ * freeze time, every record carrying its identity. The default state leaves every record
+ * without the canonical message; pass `missingMessage: []` for the all-covered state with every
+ * record carrying the message.
  * @param overrides - Changes to the frozen defaults
  * @param overrides."dist-tags" - Registry dist-tags override (dist-tag coherence tests)
  * @param overrides.name - Package name override (identity-coherence tests)

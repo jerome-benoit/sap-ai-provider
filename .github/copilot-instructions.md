@@ -35,7 +35,7 @@ Always reference these instructions first and fallback to search or bash command
 - **Check main build outputs**: `npm run check-build` -- verifies V3, V2, and V4 artifacts.
 - **Check the V4 facade explicitly**: `npm run check-build:v4`.
 - **Check the standalone V2 freeze**: `npm run check-v2-package` -- reads the npm registry and stops when the freeze cannot be attested: a version set that differs from the 53 frozen versions (any added or removed version), a `latest` dist-tag that moved away from that version or that the versions table does not list, another dist-tag pointing outside that table, a version key outside the gate's grammar or length cap, a version record whose own `name` or `version` does not match its key, or a document it cannot read, including a registry that answers 404; otherwise it reports how many published versions carry the deprecation message. Takes ~1 second. Set timeout to 15+ seconds.
-- **Check standalone V2 deprecation coverage**: `npm run verify-v2-package` -- same registry read, exit 1 while any published version lacks the canonical deprecation message. Not part of CI until the one-time write has run; `ARCHITECTURE.md` (Build Process) owns that rule.
+- **Check standalone V2 deprecation coverage**: `npm run verify-v2-package` -- same registry read, exit 1 while any published version lacks the canonical deprecation message. Runs beside `check-v2-package` in the two jobs that run that guard; `ARCHITECTURE.md` (Build Process) owns that rule.
 
 **Versioned Entrypoint Architecture:**
 
@@ -162,7 +162,7 @@ suite does not establish deployability to an Edge isolate without Node compatibi
 **ALWAYS run this command before committing (CI will fail otherwise):**
 
 ```bash
-npm run check-lockfile-release-age && npm run check-dependency-audit && npm run type-check && npm run test:node && npm run test:edge && npm run prettier-check && npm run lint && npm run build && npm run check-build && npm run check-v2-package
+npm run check-lockfile-release-age && npm run check-dependency-audit && npm run type-check && npm run test:node && npm run test:edge && npm run prettier-check && npm run lint && npm run build && npm run check-build && npm run check-v2-package && npm run verify-v2-package
 ```
 
 **Detailed checklist and standards**: See [Contributing Guide - Pre-Commit Checklist](../CONTRIBUTING.md#pre-commit-checklist)
@@ -193,7 +193,7 @@ Since full example testing requires SAP credentials, validate changes using this
 **Complete CI-like validation command:**
 
 ```bash
-npm run check-lockfile-release-age && npm run check-dependency-audit && npm run type-check && npm run test:node && npm run test:edge && npm run prettier-check && npm run lint && npm run build && npm run check-build && npm run check-v2-package
+npm run check-lockfile-release-age && npm run check-dependency-audit && npm run type-check && npm run test:node && npm run test:edge && npm run prettier-check && npm run lint && npm run build && npm run check-build && npm run check-v2-package && npm run verify-v2-package
 ```
 
 All commands should pass; execution time depends on the environment.
@@ -327,7 +327,7 @@ All commands should pass; execution time depends on the environment.
 - **GitHub Actions**: `.github/workflows/check-pr.yaml` runs on PRs targeting `main` and pushes to `main`
 - **CI checks**: candidate dependency-free gates run before installs in validation and autofix; the separate `pull_request_target`/`push` trusted workflow never checks out or executes PR head code and publishes its dedicated status context on the exact PR head; the candidate lockfile attestation job runs first, then the `validation` job installs and runs the complete-scope dependency audit, type-check, Node/Edge tests, and builds on Ubuntu, macOS, and Windows with Node.js 24; lint and format run once on Ubuntu
 - **Build coverage**: portable artifact checks validate the main V3/V2/V4 build on every OS; the main build also validates ESM/CommonJS declaration routing
-- **Publishing**: `.github/workflows/npm-publish-packages.yml` requires the exact release SHA on `main` with a successful exact-SHA `push` run of the dedicated trusted lockfile workflow; its `build` job re-runs the release-age checker, the complete-scope dependency audit, and the standalone V2 freeze check, and the publish job requires that job, then publishes the package
+- **Publishing**: `.github/workflows/npm-publish-packages.yml` requires the exact release SHA on `main` with a successful exact-SHA `push` run of the dedicated trusted lockfile workflow; its `build` job re-runs the release-age checker, the complete-scope dependency audit, the standalone V2 freeze check, and the standalone V2 deprecation coverage check, and the publish job requires that job, then publishes the package
 - **Runtime coverage**: Node and Edge suites run sequentially within each OS job; Edge excludes `*.node.test.ts`
 
 ### Package Dependencies
@@ -364,7 +364,7 @@ npm run lint:md:fix      # Auto-fix Markdown lint issues
 npm run clean            # Remove dist/ directory
 
 # Complete validation
-npm run check-lockfile-release-age && npm run check-dependency-audit && npm run type-check && npm run test:node && npm run test:edge && npm run prettier-check && npm run lint && npm run build && npm run check-build && npm run check-v2-package
+npm run check-lockfile-release-age && npm run check-dependency-audit && npm run type-check && npm run test:node && npm run test:edge && npm run prettier-check && npm run lint && npm run build && npm run check-build && npm run check-v2-package && npm run verify-v2-package
 
 # Examples (requires SAP service key)
 npx tsx examples/example-generate-text.ts
@@ -479,7 +479,8 @@ npm run prettier-check &&
 npm run lint &&
 npm run build &&
 npm run check-build &&
-npm run check-v2-package
+npm run check-v2-package &&
+npm run verify-v2-package
 ```
 
 **Documentation Checks:**
