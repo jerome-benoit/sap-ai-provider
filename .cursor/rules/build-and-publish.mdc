@@ -65,7 +65,7 @@ declaration routing. No standalone publication remains: the deprecated
 `@jerome-benoit/sap-ai-provider-v2` package is frozen at 5.1.2 and never built
 for publication again, so the retired preparation never rewrites a manifest name, an
 AI peer range, or the subpath exports, and needs no disposable checkout.
-`npm run check-v2-package` guards that ceiling in continuous integration.
+`npm run check-v2-package` guards that freeze in continuous integration.
 
 Storing the deprecation message is a one-time authenticated operation:
 `npm run deprecate-v2-package -- --apply` runs `npm deprecate` with both registry
