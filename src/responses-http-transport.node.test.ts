@@ -2,7 +2,7 @@
 import type { LanguageModelV3CallOptions } from "@ai-sdk/provider-v3";
 
 import { APICallError } from "@ai-sdk/provider";
-import { getFoundationModelDeploymentId } from "@sap-ai-sdk/ai-api/internal.js";
+import { getFoundationModelDeploymentId } from "@sap-ai-sdk/ai-api";
 import { executeRequest, getAiCoreDestination } from "@sap-ai-sdk/core";
 import { ErrorWithCause } from "@sap-cloud-sdk/util";
 import { Readable } from "node:stream";
@@ -19,7 +19,7 @@ vi.mock("@sap-ai-sdk/core", () => ({
   executeRequest: vi.fn(),
   getAiCoreDestination: vi.fn(),
 }));
-vi.mock("@sap-ai-sdk/ai-api/internal.js", () => ({
+vi.mock("@sap-ai-sdk/ai-api", () => ({
   getFoundationModelDeploymentId: vi.fn(),
 }));
 

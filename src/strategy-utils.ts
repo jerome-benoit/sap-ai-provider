@@ -17,7 +17,7 @@ import type {
   SharedV3ProviderMetadata,
   SharedV3Warning,
 } from "@ai-sdk/provider";
-import type { DeploymentIdConfig, ResourceGroupConfig } from "@sap-ai-sdk/ai-api/internal.js";
+import type { DeploymentIdConfig, ResourceGroupConfig } from "@sap-ai-sdk/ai-api";
 import type { CustomRequestConfig } from "@sap-ai-sdk/core";
 import type { ReasoningBlock } from "@sap-ai-sdk/orchestration";
 import type { ZodType } from "zod";

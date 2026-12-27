@@ -3,7 +3,7 @@ import type { FetchFunction } from "@ai-sdk/provider-utils";
 import type { CustomRequestConfig } from "@sap-ai-sdk/core";
 
 import { APICallError } from "@ai-sdk/provider";
-import { getFoundationModelDeploymentId } from "@sap-ai-sdk/ai-api/internal.js";
+import { getFoundationModelDeploymentId } from "@sap-ai-sdk/ai-api";
 import { executeRequest, getAiCoreDestination } from "@sap-ai-sdk/core";
 
 import type { SAPAISettings } from "./sap-ai-settings.js";
