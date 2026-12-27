@@ -1,5 +1,5 @@
 import type { ProviderV3 } from "@ai-sdk/provider-v3";
-import type { DeploymentIdConfig, ResourceGroupConfig } from "@sap-ai-sdk/ai-api/internal.js";
+import type { DeploymentIdConfig, ResourceGroupConfig } from "@sap-ai-sdk/ai-api";
 import type { CustomRequestConfig } from "@sap-ai-sdk/core";
 import type { HttpDestinationOrFetchOptions } from "@sap-cloud-sdk/connectivity";
 

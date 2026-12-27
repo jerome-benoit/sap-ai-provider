@@ -20,6 +20,7 @@ import type { IncomingHttpHeaders, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import { APICallError, LoadAPIKeyError, UnsupportedFunctionalityError } from "@ai-sdk/provider";
+import { getFoundationModelDeploymentId } from "@sap-ai-sdk/ai-api";
 import { generateText, streamText, tool } from "ai";
 import { execFile } from "node:child_process";
 import { getEventListeners } from "node:events";
@@ -43,6 +44,7 @@ type Reply = (response: ServerResponse, request: WireRequest) => Promise<void> |
 interface WireRequest {
   body: Record<string, unknown>;
   headers: IncomingHttpHeaders;
+  method: string | undefined;
   rawBody: string;
   url: URL;
 }
@@ -317,6 +319,7 @@ describe("Responses over SAP AI Core HTTP", () => {
       const capture: WireRequest = {
         body: JSON.parse(body || "{}") as Record<string, unknown>,
         headers: request.headers,
+        method: request.method,
         rawBody: body,
         url: new URL(`${destinationUrl}${request.url ?? "/"}`),
       };
@@ -399,6 +402,8 @@ describe("Responses over SAP AI Core HTTP", () => {
         expect(requests).toHaveLength(1);
         const captured = requests[0];
         if (!captured) throw new Error("Expected the serialized HTTP request");
+        expect(captured.method).toBe("POST");
+        expect(captured.url.pathname).toBe("/v2/inference/deployments/responses-test/responses");
         expect(Buffer.byteLength(captured.rawBody)).toBeGreaterThan(256 * 1024);
         expect(middlewareBodies).toEqual([captured.rawBody]);
         expect(transformedBodies).toEqual([captured.rawBody]);
@@ -486,6 +491,7 @@ describe("Responses over SAP AI Core HTTP", () => {
 
       expect(requests).toHaveLength(1);
       const expectedPath = `${prefix}/inference/deployments/responses-test/responses`;
+      expect(requests[0]?.method).toBe("POST");
       expect(requests[0]?.url.pathname).toBe(expectedPath);
       expect(requests[0]?.headers["ai-resource-group"]).toBe("default");
       expect(APICallError.isInstance(error)).toBe(true);
@@ -1172,6 +1178,7 @@ describe("Responses over SAP AI Core HTTP", () => {
     });
     expect(result.providerMetadata).not.toHaveProperty("openai");
     expect(requests).toHaveLength(1);
+    expect(requests[0]?.method).toBe("POST");
     expect(requests[0]?.url.pathname).toBe("/v2/inference/deployments/responses-test/responses");
     expect(requests[0]?.url.searchParams.get("api-version")).toBe("2024-10-21");
     expect(requests[0]?.url.searchParams.get("fixture")).toBe("transport-param");
@@ -1704,42 +1711,70 @@ describe("Responses over SAP AI Core HTTP", () => {
     },
   );
 
-  it("discovers a running model deployment by name and version in its resource group", async () => {
-    replies.push((response, request) => {
-      expect(request.url.pathname).toBe("/v2/lm/deployments");
-      expect(request.url.searchParams.get("scenarioId")).toBe("foundation-models");
-      expect(request.url.searchParams.get("executableIds")).toBe("azure-openai");
-      expect(request.url.searchParams.get("status")).toBe("RUNNING");
-      json(response, {
-        count: 1,
-        resources: [
-          {
-            details: {
-              resources: {
-                backendDetails: { model: { name: "gpt-6.1-sol", version: "fixture-v1" } },
-              },
-            },
-            id: "discovered-responses-test",
+  it.each([
+    ["", "/v2", "responses-fixture-root"],
+    ["/custom/base/", "/custom/base", "responses-fixture-custom"],
+  ])(
+    "discovers by model and version at destination %s and reuses the SDK cache",
+    async (path, prefix, resourceGroup) => {
+      const modelId = "gpt-6.1-sol";
+      const modelVersion = "fixture-v1";
+      const deploymentId = "discovered-responses-test";
+      const destination = {
+        authentication: "NoAuthentication" as const,
+        url: `${destinationUrl}${path}`,
+      };
+      const config = settings({ deploymentId: undefined, destination, resourceGroup });
+      replies.push((response) => {
+        json(response, {
+          count: 3,
+          resources: [
+            { id: "wrong-model", name: "other-model", version: modelVersion },
+            { id: "wrong-version", name: modelId, version: "fixture-v2" },
+            { id: deploymentId, name: modelId, version: modelVersion },
+          ].map(({ id, name, version }) => ({
+            details: { resources: { backendDetails: { model: { name, version } } } },
+            id,
             status: "RUNNING",
-          },
-        ],
+          })),
+        });
       });
-    });
-    const model = createSAPAIProvider(
-      settings({ deploymentId: undefined, resourceGroup: "responses-fixture" }),
-    )("gpt-6.1-sol", { modelVersion: "fixture-v1" });
+      const result = await createSAPAIProvider(config)(modelId, { modelVersion }).doGenerate({
+        prompt,
+      });
+      expect(result.finishReason.unified).toBe("stop");
+      expect(requests).toHaveLength(2);
+      expect(requests[0]?.method).toBe("GET");
+      expect(requests[0]?.url.pathname).toBe(`${prefix}/lm/deployments`);
+      expect(requests[0]?.url.searchParams.get("scenarioId")).toBe("foundation-models");
+      expect(requests[0]?.url.searchParams.get("executableIds")).toBe("azure-openai");
+      expect(requests[0]?.url.searchParams.get("status")).toBe("RUNNING");
 
-    const result = await model.doGenerate({ prompt });
+      // A direct SDK lookup and another provider instance must share the SDK's cache.
+      await expect(
+        getFoundationModelDeploymentId(
+          { modelName: modelId, modelVersion, resourceGroup },
+          "azure-openai",
+          destination,
+        ),
+      ).resolves.toBe(deploymentId);
+      expect(requests).toHaveLength(2);
+      replies.push((response) => events(response, streamEvents()));
+      const model = createSAPAIProviderV4(config)(modelId, { modelVersion });
+      await collect((await model.doStream({ prompt })).stream);
 
-    expect(result.finishReason.unified).toBe("stop");
-    expect(requests).toHaveLength(2);
-    expect(requests[1]?.url.pathname).toBe(
-      "/v2/inference/deployments/discovered-responses-test/responses",
-    );
-    expect(
-      requests.every((request) => request.headers["ai-resource-group"] === "responses-fixture"),
-    ).toBe(true);
-  });
+      expect(requests.map((request) => request.method)).toEqual(["GET", "POST", "POST"]);
+      expect(requests.slice(1).map((request) => request.url.pathname)).toEqual([
+        `${prefix}/inference/deployments/${deploymentId}/responses`,
+        `${prefix}/inference/deployments/${deploymentId}/responses`,
+      ]);
+      expect(requests.map((request) => request.headers["ai-resource-group"])).toEqual([
+        resourceGroup,
+        resourceGroup,
+        resourceGroup,
+      ]);
+    },
+  );
 
   it("keeps optional function arguments optional and serializes structured output", async () => {
     const schema: JSONSchema7 = {
