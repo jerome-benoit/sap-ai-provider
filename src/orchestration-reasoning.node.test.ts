@@ -318,10 +318,19 @@ describe.each(facades)("native reasoning through $version", ({ create, version }
       expect(parts.filter((part) => part.type === "tool-call")).toMatchObject([
         { input: "{}", toolCallId: "lookup-1", toolName: "lookup" },
       ]);
-      // The narration must precede the tool call: this is the pre-tool scenario.
-      expect(parts.findIndex((part) => part.type === "text-delta")).toBeLessThan(
-        parts.findIndex((part) => part.type === "tool-call"),
-      );
+      // Event order pins the pre-tool scenario: native reasoning first when
+      // present, then the narration, then the tool input lifecycle.
+      const textIndex = parts.findIndex((part) => part.type === "text-delta");
+      const toolInputStartIndex = parts.findIndex((part) => part.type === "tool-input-start");
+      const toolCallIndex = parts.findIndex((part) => part.type === "tool-call");
+      expect(textIndex).toBeGreaterThanOrEqual(0);
+      expect(toolInputStartIndex).toBeGreaterThan(textIndex);
+      expect(toolCallIndex).toBeGreaterThan(toolInputStartIndex);
+      if (native) {
+        const firstReasoningIndex = parts.findIndex((part) => part.type === "reasoning-delta");
+        expect(firstReasoningIndex).toBeGreaterThan(-1);
+        expect(firstReasoningIndex).toBeLessThan(textIndex);
+      }
       const reasoningParts = parts.filter(
         (part) =>
           part.type === "reasoning-start" ||
@@ -339,11 +348,10 @@ describe.each(facades)("native reasoning through $version", ({ create, version }
             type: "reasoning-end",
           },
         ]);
-        expect(reasoningParts.map((part) => part.id)).toEqual([
-          reasoningParts[0]?.id,
-          reasoningParts[0]?.id,
-          reasoningParts[0]?.id,
-        ]);
+        const blockId = reasoningParts[0]?.id;
+        expect(typeof blockId).toBe("string");
+        expect(blockId?.length).toBeGreaterThan(0);
+        expect(reasoningParts.map((part) => part.id)).toEqual([blockId, blockId, blockId]);
       } else {
         // Reasoning token counts alone do not identify which text is reasoning.
         expect(reasoningParts).toEqual([]);
@@ -353,7 +361,7 @@ describe.each(facades)("native reasoning through $version", ({ create, version }
         expect(finish?.finishReason).toBe("tool-calls");
         expect(finish?.usage).toMatchObject({ outputTokens: 20, reasoningTokens: 5 });
       } else {
-        expect(finish?.finishReason).toMatchObject({ unified: "tool-calls" });
+        expect(finish?.finishReason).toMatchObject({ raw: "tool_calls", unified: "tool-calls" });
         expect(finish?.usage).toMatchObject({
           outputTokens: { reasoning: 5, text: 15, total: 20 },
         });
