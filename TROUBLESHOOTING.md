@@ -83,6 +83,7 @@ below.
 - [Streaming Issues](#streaming-issues)
   - [Problem: Model requires Responses](#problem-model-requires-responses)
   - [Problem: Streaming not working or incomplete](#problem-streaming-not-working-or-incomplete)
+  - [Problem: Reasoning appears as response text](#problem-reasoning-appears-as-response-text)
 - [Tool Calling Issues](#tool-calling-issues)
   - [Problem: Tools not being called](#problem-tools-not-being-called)
   - [Problem: Tool execution errors](#problem-tool-execution-errors)
@@ -481,6 +482,42 @@ transport when the application's provider loader discards those options.
      process.stdout.write(chunk);
    }
    ```
+
+### Problem: Reasoning appears as response text
+
+**Symptoms:** An agent adapter receives pre-tool narration in `text-delta`
+events, or no separate reasoning events are emitted when a thinking model is
+used with Orchestration.
+
+Native `reasoning_content` returned by Orchestration is mapped to
+`reasoning-start`, `reasoning-delta`, and `reasoning-end` events. The
+`includeReasoning` setting controls only forwarding manually supplied
+reasoning in prompt history; setting it to `false` does not suppress reasoning
+in the current response. If SAP sends prose (including "I will look that up")
+as ordinary `content`, it remains text, even when it precedes a tool call.
+Reasoning token counts do not identify a range of text as reasoning. The
+provider does not infer reasoning from wording, position, or token counts.
+
+To isolate the issue from an agent adapter, inspect the provider's
+`doStream()` events directly, or use `streamText()` and consume
+`result.fullStream` (AI SDK 5/6) or `result.stream` (AI SDK 7) rather than
+`textStream`. Check event **types**, not the text alone:
+
+- If separate reasoning events are present, handle or filter them in the
+  consumer. Native reasoning metadata can be required for follow-up turns;
+  preserve it when replaying messages even if the display hides reasoning.
+- If only text events are present, check the selected API, model and deployment
+  and whether SAP returns native reasoning blocks. Chat Completions through
+  Foundation Models does not expose the native Orchestration fields. A backend
+  that supplies prose as ordinary text cannot reliably be separated by the
+  provider or adapter.
+- For a reproducible report, include the provider and AI SDK versions, selected
+  API, model/version, adapter version and redacted event types. Inspect raw
+  chunks only in a controlled environment; they may contain sensitive text,
+  tool arguments and provider metadata. Do not share unredacted payloads.
+
+See [Native Orchestration reasoning](./API_REFERENCE.md#provider-metadata-in-responses)
+for the reasoning lifecycle, signatures and history replay contract.
 
 ## Tool Calling Issues
 

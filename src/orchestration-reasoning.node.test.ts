@@ -250,6 +250,113 @@ describe.each(facades)("native reasoning through $version", ({ create }) => {
     });
   });
 
+  it.each([false, true])(
+    "distinguishes native reasoning from pre-tool text with includeReasoning disabled (native=%s)",
+    async (native) => {
+      const narration = "I will look that up.";
+      const thought = "Separate native reasoning";
+      chunks = [
+        {
+          choices: [
+            {
+              delta: {
+                content: "",
+                ...(native ? { reasoning_content: [{ content: thought }] } : {}),
+              },
+              index: 0,
+            },
+          ],
+          usage,
+        },
+        {
+          choices: [
+            {
+              delta: {
+                content: narration,
+                tool_calls: [
+                  {
+                    function: { arguments: "{}", name: "lookup" },
+                    id: "lookup-1",
+                    index: 0,
+                    type: "function",
+                  },
+                ],
+              },
+              index: 0,
+            },
+          ],
+        },
+        {
+          choices: [
+            {
+              delta: {
+                ...(native ? { reasoning_content: [{ signature: "signed-thought" }] } : {}),
+              },
+              finish_reason: "tool_calls",
+              index: 0,
+            },
+          ],
+        },
+      ];
+      const model = create({
+        ...configuration(),
+        defaultSettings: { includeReasoning: false },
+      })("anthropic--claude-4.5-haiku");
+      const parts = await collect<
+        LanguageModelV2StreamPart | LanguageModelV3StreamPart | LanguageModelV4StreamPart
+      >(
+        (
+          await model.doStream({
+            prompt,
+            tools: [{ inputSchema: { type: "object" }, name: "lookup", type: "function" }],
+          })
+        ).stream,
+      );
+      expect(parts.filter((part) => part.type === "text-delta")).toMatchObject([
+        { delta: narration },
+      ]);
+      expect(parts.filter((part) => part.type === "tool-call")).toMatchObject([
+        { input: "{}", toolCallId: "lookup-1", toolName: "lookup" },
+      ]);
+      const reasoningParts = parts.filter(
+        (part) =>
+          part.type === "reasoning-start" ||
+          part.type === "reasoning-delta" ||
+          part.type === "reasoning-end",
+      );
+      if (native) {
+        expect(reasoningParts).toMatchObject([
+          { type: "reasoning-start" },
+          { delta: thought, type: "reasoning-delta" },
+          {
+            providerMetadata: {
+              "sap-ai": { reasoningContent: { content: thought, signature: "signed-thought" } },
+            },
+            type: "reasoning-end",
+          },
+        ]);
+        expect(reasoningParts.map((part) => part.id)).toEqual([
+          reasoningParts[0]?.id,
+          reasoningParts[0]?.id,
+          reasoningParts[0]?.id,
+        ]);
+      } else {
+        // Reasoning token counts alone do not identify which text is reasoning.
+        expect(reasoningParts).toEqual([]);
+      }
+      const finish = parts.find((part) => part.type === "finish");
+      if (typeof finish?.finishReason === "string") {
+        expect(finish.finishReason).toBe("tool-calls");
+        expect(finish.usage).toMatchObject({ outputTokens: 20, reasoningTokens: 5 });
+      } else {
+        expect(finish?.finishReason.unified).toBe("tool-calls");
+        expect(finish?.usage).toMatchObject({
+          outputTokens: { reasoning: 5, text: 15, total: 20 },
+        });
+      }
+    },
+  );
+
   it("retains empty reasoning lifecycles and original diagnostics without raw chunks", async () => {
     const model = create(configuration())("audit-model");
     const parts = await collect<
