@@ -491,10 +491,11 @@ used with Orchestration.
 
 Native `reasoning_content` returned by Orchestration is mapped to
 `reasoning-start`, `reasoning-delta`, and `reasoning-end` events. The
-`includeReasoning` setting controls only forwarding manually supplied
-reasoning in prompt history; setting it to `false` does not suppress reasoning
-in the current response. If SAP sends prose (including "I will look that up")
-as ordinary `content`, it remains text, even when it precedes a tool call.
+`includeReasoning` setting controls only legacy text forwarding of history
+reasoning parts that lack native metadata; setting it to `false` does not
+suppress reasoning in the current response. If SAP sends prose (including
+"I will look that up") as ordinary `content`, it remains text, even when it
+precedes a tool call.
 Reasoning token counts do not identify a range of text as reasoning. The
 provider does not infer reasoning from wording, position, or token counts.
 
