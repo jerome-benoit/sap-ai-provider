@@ -210,7 +210,7 @@ function withReasoningContent(reasoningContent: unknown) {
   };
 }
 
-describe.each(facades)("native reasoning through $version", ({ create }) => {
+describe.each(facades)("native reasoning through $version", ({ create, version }) => {
   it("preserves visible, signed, opaque and empty blocks when generated history is replayed", async () => {
     const namespace = "custom-provider";
     const model = create(configuration(namespace))("audit-model", { includeReasoning: true });
@@ -318,6 +318,10 @@ describe.each(facades)("native reasoning through $version", ({ create }) => {
       expect(parts.filter((part) => part.type === "tool-call")).toMatchObject([
         { input: "{}", toolCallId: "lookup-1", toolName: "lookup" },
       ]);
+      // The narration must precede the tool call: this is the pre-tool scenario.
+      expect(parts.findIndex((part) => part.type === "text-delta")).toBeLessThan(
+        parts.findIndex((part) => part.type === "tool-call"),
+      );
       const reasoningParts = parts.filter(
         (part) =>
           part.type === "reasoning-start" ||
@@ -345,11 +349,11 @@ describe.each(facades)("native reasoning through $version", ({ create }) => {
         expect(reasoningParts).toEqual([]);
       }
       const finish = parts.find((part) => part.type === "finish");
-      if (typeof finish?.finishReason === "string") {
-        expect(finish.finishReason).toBe("tool-calls");
-        expect(finish.usage).toMatchObject({ outputTokens: 20, reasoningTokens: 5 });
+      if (version === "V2") {
+        expect(finish?.finishReason).toBe("tool-calls");
+        expect(finish?.usage).toMatchObject({ outputTokens: 20, reasoningTokens: 5 });
       } else {
-        expect(finish?.finishReason.unified).toBe("tool-calls");
+        expect(finish?.finishReason).toMatchObject({ unified: "tool-calls" });
         expect(finish?.usage).toMatchObject({
           outputTokens: { reasoning: 5, text: 15, total: 20 },
         });
