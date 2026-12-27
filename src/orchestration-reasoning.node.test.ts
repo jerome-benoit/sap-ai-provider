@@ -210,7 +210,7 @@ function withReasoningContent(reasoningContent: unknown) {
   };
 }
 
-describe.each(facades)("native reasoning through $version", ({ create }) => {
+describe.each(facades)("native reasoning through $version", ({ create, version }) => {
   it("preserves visible, signed, opaque and empty blocks when generated history is replayed", async () => {
     const namespace = "custom-provider";
     const model = create(configuration(namespace))("audit-model", { includeReasoning: true });
@@ -249,6 +249,125 @@ describe.each(facades)("native reasoning through $version", ({ create }) => {
       role: "assistant",
     });
   });
+
+  it.each([false, true])(
+    "distinguishes native reasoning from pre-tool text with includeReasoning disabled (native=%s)",
+    async (native) => {
+      const narration = "I will look that up.";
+      const thought = "Separate native reasoning";
+      chunks = [
+        {
+          choices: [
+            {
+              delta: {
+                content: "",
+                ...(native ? { reasoning_content: [{ content: thought }] } : {}),
+              },
+              index: 0,
+            },
+          ],
+          usage,
+        },
+        {
+          choices: [
+            {
+              delta: {
+                content: narration,
+                tool_calls: [
+                  {
+                    function: { arguments: "{}", name: "lookup" },
+                    id: "lookup-1",
+                    index: 0,
+                    type: "function",
+                  },
+                ],
+              },
+              index: 0,
+            },
+          ],
+        },
+        {
+          choices: [
+            {
+              delta: {
+                ...(native ? { reasoning_content: [{ signature: "signed-thought" }] } : {}),
+              },
+              finish_reason: "tool_calls",
+              index: 0,
+            },
+          ],
+        },
+      ];
+      const model = create({
+        ...configuration(),
+        defaultSettings: { includeReasoning: false },
+      })("anthropic--claude-4.5-haiku");
+      const parts = await collect<
+        LanguageModelV2StreamPart | LanguageModelV3StreamPart | LanguageModelV4StreamPart
+      >(
+        (
+          await model.doStream({
+            prompt,
+            tools: [{ inputSchema: { type: "object" }, name: "lookup", type: "function" }],
+          })
+        ).stream,
+      );
+      expect(parts.filter((part) => part.type === "text-delta")).toMatchObject([
+        { delta: narration },
+      ]);
+      expect(parts.filter((part) => part.type === "tool-call")).toMatchObject([
+        { input: "{}", toolCallId: "lookup-1", toolName: "lookup" },
+      ]);
+      // Event order pins the pre-tool scenario: native reasoning first when
+      // present, then the narration, then the tool input lifecycle.
+      const textIndex = parts.findIndex((part) => part.type === "text-delta");
+      const toolInputStartIndex = parts.findIndex((part) => part.type === "tool-input-start");
+      const toolCallIndex = parts.findIndex((part) => part.type === "tool-call");
+      expect(textIndex).toBeGreaterThanOrEqual(0);
+      expect(toolInputStartIndex).toBeGreaterThan(textIndex);
+      expect(toolCallIndex).toBeGreaterThan(toolInputStartIndex);
+      if (native) {
+        const firstReasoningIndex = parts.findIndex((part) => part.type === "reasoning-delta");
+        expect(firstReasoningIndex).toBeGreaterThan(-1);
+        expect(firstReasoningIndex).toBeLessThan(textIndex);
+      }
+      const reasoningParts = parts.filter(
+        (part) =>
+          part.type === "reasoning-start" ||
+          part.type === "reasoning-delta" ||
+          part.type === "reasoning-end",
+      );
+      if (native) {
+        expect(reasoningParts).toMatchObject([
+          { type: "reasoning-start" },
+          { delta: thought, type: "reasoning-delta" },
+          {
+            providerMetadata: {
+              "sap-ai": { reasoningContent: { content: thought, signature: "signed-thought" } },
+            },
+            type: "reasoning-end",
+          },
+        ]);
+        const blockId = reasoningParts[0]?.id;
+        expect(typeof blockId).toBe("string");
+        expect(blockId?.length).toBeGreaterThan(0);
+        expect(reasoningParts.map((part) => part.id)).toEqual([blockId, blockId, blockId]);
+      } else {
+        // Reasoning token counts alone do not identify which text is reasoning.
+        expect(reasoningParts).toEqual([]);
+      }
+      const finish = parts.find((part) => part.type === "finish");
+      if (version === "V2") {
+        expect(finish?.finishReason).toBe("tool-calls");
+        expect(finish?.usage).toMatchObject({ outputTokens: 20, reasoningTokens: 5 });
+      } else {
+        expect(finish?.finishReason).toMatchObject({ raw: "tool_calls", unified: "tool-calls" });
+        expect(finish?.usage).toMatchObject({
+          outputTokens: { reasoning: 5, text: 15, total: 20 },
+        });
+      }
+    },
+  );
 
   it("retains empty reasoning lifecycles and original diagnostics without raw chunks", async () => {
     const model = create(configuration())("audit-model");
