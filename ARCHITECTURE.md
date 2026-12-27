@@ -1179,10 +1179,12 @@ strategy, and validation rejects incompatible API-specific settings. See the
 
 #### SDK Upgrade Contract
 
-`responses-http-transport.ts` imports only the cached deployment-ID resolver
-`getFoundationModelDeploymentId` through `@sap-ai-sdk/ai-api/internal.js`; the
-public SDK has no equivalent cached resolver. Resource groups come from normalized
-deployment configuration, and the transport composes its deployment URL locally.
+`responses-http-transport.ts` uses the public cached deployment-ID resolver
+`getFoundationModelDeploymentId` exported by `@sap-ai-sdk/ai-api` since SDK 2.19.0.
+Explicit deployment IDs require no metadata lookup; model discovery uses the SDK's
+shared cache and matches model name, optional version, and resource group. Resource
+groups come from normalized deployment configuration, and the transport composes
+its deployment URL locally.
 Destination URL composition follows SAP's existing policy: remove one trailing
 slash, then append `/v2` only when the remaining URL pathname is `/`.
 The resolver, SAP HTTP middleware/error shapes, and OpenAI delegate stream behavior
@@ -1229,10 +1231,11 @@ When upgrading SAP or OpenAI SDK dependencies, run the contract regressions:
   socket closure, and connection reuse after success or failure.
 - [`responses-language-model.node.test.ts`](./src/responses-language-model.node.test.ts)
   and [`responses-language-model-strategy.test.ts`](./src/responses-language-model-strategy.test.ts)
-  check deployment discovery, serialized string bodies through caller middleware,
-  transforms and retries, native reasoning history, provider namespaces, late SSE
-  error classification, and cancellation
-  across the supported entrypoints. The versioned adapter suites check legacy
+  check explicit-ID POST-only behavior, model/version/group discovery, shared cache
+  reuse across entrypoints, custom destination URLs, serialized string bodies through
+  caller middleware, transforms and retries, native reasoning history, provider
+  namespaces, late SSE error classification, and cancellation across the supported
+  entrypoints. The versioned adapter suites check legacy
   compatibility separately from native V4 Responses.
 
 An equivalent public SAP API may replace an internal helper only after it
