@@ -144,7 +144,7 @@
     "ai": "7.1.20",
     "dotenv": "18.0.10",
     "eslint": "10.17.0",
-    "eslint-plugin-jsdoc": "65.9.3",
+    "eslint-plugin-jsdoc": "65.10.1",
     "eslint-plugin-perfectionist": "5.14.0",
     "github-slugger": "2.0.0",
     "globals": "17.15.1",
