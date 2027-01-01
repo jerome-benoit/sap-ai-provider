@@ -206,9 +206,11 @@ describe("deepMerge", () => {
       const source = JSON.parse(
         '{"__proto__":{"polluted":true},"constructor":{"prototype":{"polluted":true}}}',
       ) as Record<string, unknown>;
-      const result = deepMerge<Record<string, unknown>>(source, {
-        constructor: { prototype: { extra: true } },
-      });
+      const target = JSON.parse('{"constructor":{"prototype":{"extra":true}}}') as Record<
+        string,
+        unknown
+      >;
+      const result = deepMerge<Record<string, unknown>>(source, target);
       expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
       expect(Object.hasOwn(result, "__proto__")).toBe(true);
       expect(result.__proto__).toEqual({ polluted: true });

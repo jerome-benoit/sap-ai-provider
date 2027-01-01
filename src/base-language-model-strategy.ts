@@ -160,7 +160,7 @@ export abstract class BaseLanguageModelStrategy<
       const streamResponse = await this.executeStreamCall(
         client,
         request,
-        options.abortSignal ?? undefined,
+        options.abortSignal,
         settings,
         mergeRequestConfig(config.requestConfig, undefined, options.headers),
         commonParts,

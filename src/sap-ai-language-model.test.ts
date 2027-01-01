@@ -598,14 +598,14 @@ describe("SAPAILanguageModel", () => {
   ];
 
   const expectRequestBodyHasMessages = (result: { request?: { body?: unknown } }) => {
-    const body: unknown = result.request?.body;
+    const body = result.request?.body;
     expect(body).toBeTruthy();
     expect(typeof body).toBe("object");
     expect(body).toHaveProperty("messages");
   };
 
   const expectRequestBodyHasMessagesHistory = (result: { request?: { body?: unknown } }) => {
-    const body: unknown = result.request?.body;
+    const body = result.request?.body;
     expect(body).toBeTruthy();
     expect(typeof body).toBe("object");
     expect(body).toHaveProperty("messagesHistory");
