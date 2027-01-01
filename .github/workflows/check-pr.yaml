@@ -27,7 +27,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 24
+          node-version: 26
       - name: Non-authoritative candidate attestation of pull request lockfile artifacts
         if: github.event_name == 'pull_request'
         run: npm run check-lockfile-release-age -- --base "${{ github.event.pull_request.base.sha }}"
@@ -52,7 +52,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
       - name: Install dependencies
         run: npm ci
