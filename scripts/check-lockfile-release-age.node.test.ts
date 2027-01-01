@@ -497,7 +497,7 @@ describe("release-age resource contracts", () => {
         init.signal.addEventListener(
           "abort",
           () => {
-            const reason: unknown = init.signal.reason as unknown;
+            const reason = init.signal.reason as unknown;
             reject(reason instanceof Error ? reason : new Error("request aborted"));
           },
           { once: true },
@@ -526,7 +526,7 @@ describe("release-age resource contracts", () => {
         init.signal.addEventListener(
           "abort",
           () => {
-            const reason: unknown = init.signal.reason as unknown;
+            const reason = init.signal.reason as unknown;
             reject(reason instanceof Error ? reason : new Error("request aborted"));
           },
           { once: true },

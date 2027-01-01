@@ -3,7 +3,6 @@ import type {
   LanguageModelV3GenerateResult,
   LanguageModelV3StreamPart,
   LanguageModelV3Usage,
-  LanguageModelV4GenerateResult,
 } from "@ai-sdk/provider";
 
 import { describe, expect, it, vi } from "vitest";
@@ -71,7 +70,7 @@ describe("convertGenerateResultToV4", () => {
       usage,
       warnings: [{ feature: "y", type: "compatibility" }],
     };
-    const converted: LanguageModelV4GenerateResult = convertGenerateResultToV4(result);
+    const converted = convertGenerateResultToV4(result);
     expect(converted.content).toEqual([
       { text: "hello", type: "text" },
       {

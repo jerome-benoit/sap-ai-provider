@@ -396,6 +396,7 @@ export function convertToSAPMessages(
   };
 
   for (const message of prompt) {
+    const messageRole = message.role;
     switch (message.role) {
       case "assistant": {
         let text = "";
@@ -547,6 +548,7 @@ export function convertToSAPMessages(
         for (const part of message.content) {
           const partOpts = parsePart(part.providerOptions);
           const cacheControl = partOpts?.cacheControl;
+          const partType = part.type;
           switch (part.type) {
             case "file": {
               const fileDataUrl = buildDataUrl(part);
@@ -591,7 +593,7 @@ export function convertToSAPMessages(
             }
             default: {
               throw new UnsupportedFunctionalityError({
-                functionality: `Content type ${(part as { type: string }).type}`,
+                functionality: `Content type ${partType}`,
               });
             }
           }
@@ -618,7 +620,7 @@ export function convertToSAPMessages(
       default: {
         const _exhaustiveCheck: never = message;
         throw new InvalidPromptError({
-          message: `Unsupported role: ${(_exhaustiveCheck as { role: string }).role}`,
+          message: `Unsupported role: ${messageRole}`,
           prompt: JSON.stringify(message),
         });
       }

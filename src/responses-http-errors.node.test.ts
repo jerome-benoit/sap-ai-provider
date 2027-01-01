@@ -599,7 +599,7 @@ describe.each(["responses", "orchestration", "foundation-models"] as const)(
         if (!pendingResponse) throw new Error("Expected a pending HTTP error response");
         pendingResponse.destroy();
 
-        const error: unknown = await result;
+        const error = await result;
         expect(APICallError.isInstance(error)).toBe(true);
         expect(error).toMatchObject({
           isRetryable: true,
@@ -643,7 +643,7 @@ describe.each(["responses", "orchestration", "foundation-models"] as const)(
         if (!pendingResponse) throw new Error("Expected a pending structured HTTP error response");
         pendingResponse.destroy();
 
-        const error: unknown = await result;
+        const error = await result;
 
         expect(bodyFailures).toContainEqual(expect.objectContaining({ code: "ECONNRESET" }));
         expect(APICallError.isInstance(error)).toBe(true);

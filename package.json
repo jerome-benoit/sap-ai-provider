@@ -158,7 +158,7 @@
     "tsup": "9.0.0",
     "tsx": "4.23.16",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.77.0",
+    "typescript-eslint": "8.79.0",
     "vitest": "5.1.2"
   },
   "overrides": {

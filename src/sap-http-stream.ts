@@ -53,7 +53,7 @@ export function destroyHttpResponse(
   response: HttpStreamResources,
   retainedRequest?: unknown,
 ): void {
-  const body: unknown = response.data;
+  const body = response.data;
   const request: unknown = response.request;
   try {
     if (isDestroyableRequest(body)) body.destroy();
